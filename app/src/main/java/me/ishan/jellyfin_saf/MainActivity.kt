@@ -84,6 +84,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -440,6 +441,8 @@ fun JellyfinSettings(
 		}
 		
 		if (isAuthenticated) {
+			val statusScrimTop = if (palette.isDark) 0.30f else 0.34f
+			val statusScrimBottom = if (palette.isDark) 0.42f else 0.48f
 			Card(
 				modifier = Modifier
 					.fillMaxWidth()
@@ -454,8 +457,8 @@ fun JellyfinSettings(
 						.background(
 							Brush.verticalGradient(
 								listOf(
-									Color.Black.copy(alpha = 0.10f),
-									Color.Black.copy(alpha = 0.22f)
+									Color.Black.copy(alpha = statusScrimTop),
+									Color.Black.copy(alpha = statusScrimBottom)
 								)
 							)
 						)
@@ -473,13 +476,13 @@ fun JellyfinSettings(
 							Text(
 								text = "${t.user}: ${manager.getUsername()}",
 								style = MaterialTheme.typography.bodyMedium,
-								color = Color.White.copy(alpha = 0.85f),
+								color = Color.White,
 								modifier = Modifier.padding(top = 4.dp)
 							)
 							Text(
 								text = manager.getUrl(),
 								style = MaterialTheme.typography.bodySmall,
-								color = Color.White.copy(alpha = 0.85f)
+								color = Color.White
 							)
 						}
 						
@@ -1682,13 +1685,14 @@ private fun PaletteSwatch(
 	palette: AppPalette,
 	selected: Boolean,
 	label: String,
+	modifier: Modifier = Modifier,
 	onClick: () -> Unit
 ) {
 	val shape = RoundedCornerShape(12.dp)
 	val scheme = palette.colorScheme
 	Box(
-		modifier = Modifier
-			.size(48.dp)
+		modifier = modifier
+			.height(48.dp)
 			.clip(shape)
 			.background(scheme.background)
 			.border(
@@ -1774,13 +1778,14 @@ private fun AppInfoDialog(
 					modifier = Modifier
 						.fillMaxWidth()
 						.padding(top = 10.dp, bottom = 4.dp),
-					horizontalArrangement = Arrangement.spacedBy(12.dp)
+					horizontalArrangement = Arrangement.spacedBy(8.dp)
 				) {
 					AppPalette.entries.forEach { option ->
 						PaletteSwatch(
 							palette = option,
 							selected = option == palette,
 							label = t.paletteName(option),
+							modifier = Modifier.weight(1f),
 							onClick = { onPaletteChange(option) }
 						)
 					}
@@ -1800,7 +1805,6 @@ private fun AppInfoDialog(
 							modifier = Modifier
 								.weight(1f)
 								.clip(RoundedCornerShape(12.dp))
-								.semantics { contentDescription = label }
 								.selectable(
 									selected = selected,
 									role = Role.RadioButton,
@@ -1824,7 +1828,12 @@ private fun AppInfoDialog(
 								else FontWeight.Medium,
 								color = if (selected) MaterialTheme.colorScheme.primary
 								else MaterialTheme.colorScheme.onSurfaceVariant,
-								modifier = Modifier.padding(top = 6.dp)
+								textAlign = TextAlign.Center,
+								maxLines = 2,
+								overflow = TextOverflow.Ellipsis,
+								modifier = Modifier
+									.fillMaxWidth()
+									.padding(top = 6.dp)
 							)
 						}
 					}

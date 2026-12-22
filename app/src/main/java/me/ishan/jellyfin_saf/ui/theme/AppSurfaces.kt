@@ -156,9 +156,9 @@ private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) 
 			drawRect(
 				Brush.linearGradient(
 					colors = listOf(
-						lerp(scheme.background, palette.gradient[0], if (dark) 0.20f else 0.12f),
+						lerp(scheme.background, palette.gradient[0], if (dark) 0.20f else 0.06f),
 						scheme.background,
-						lerp(scheme.background, palette.gradient[1], if (dark) 0.16f else 0.10f)
+						lerp(scheme.background, palette.gradient[1], if (dark) 0.16f else 0.05f)
 					),
 					start = Offset.Zero,
 					end = Offset(size.width, size.height)
@@ -169,19 +169,19 @@ private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) 
 				center = Offset(size.width * 0.10f, size.height * 0.10f),
 				radius = maxDim * 0.55f,
 				color = palette.gradient[0],
-				alpha = if (dark) 0.42f else 0.28f
+				alpha = if (dark) 0.42f else 0.09f
 			)
 			drawGlow(
 				center = Offset(size.width * 0.98f, size.height * 0.30f),
 				radius = maxDim * 0.50f,
 				color = palette.gradient[1],
-				alpha = if (dark) 0.36f else 0.24f
+				alpha = if (dark) 0.36f else 0.09f
 			)
 			drawGlow(
 				center = Offset(size.width * 0.12f, size.height * 0.94f),
 				radius = maxDim * 0.55f,
 				color = scheme.primary,
-				alpha = if (dark) 0.20f else 0.16f
+				alpha = if (dark) 0.20f else 0.06f
 			)
 		}
 		

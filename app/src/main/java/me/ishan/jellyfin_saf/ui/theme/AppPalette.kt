@@ -103,7 +103,7 @@ private val darkGreenScheme = darkColorScheme(
 )
 
 private val lightBlueScheme = lightColorScheme(
-	primary = Color(0xFF0B6FA8),
+	primary = Color(0xFF096298),
 	onPrimary = Color(0xFFFFFFFF),
 	primaryContainer = Color(0xFFCFE8FA),
 	onPrimaryContainer = Color(0xFF003049),
@@ -129,11 +129,11 @@ private val lightBlueScheme = lightColorScheme(
 )
 
 private val lightGreenScheme = lightColorScheme(
-	primary = Color(0xFF2E7D4F),
+	primary = Color(0xFF236B41),
 	onPrimary = Color(0xFFFFFFFF),
 	primaryContainer = Color(0xFFC6F0D3),
 	onPrimaryContainer = Color(0xFF00391C),
-	secondary = Color(0xFF9A6B00),
+	secondary = Color(0xFF7A5400),
 	onSecondary = Color(0xFFFFFFFF),
 	secondaryContainer = Color(0xFFFBE7A6),
 	onSecondaryContainer = Color(0xFF2F2100),

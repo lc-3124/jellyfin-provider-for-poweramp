@@ -1738,51 +1738,6 @@ private fun AppInfoDialog(
 		title = { Text(t.about) },
 		text = {
 			Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-				// 许可证徽标 + 一句话核心诉求
-				Column {
-					Box(
-						modifier = Modifier
-							.clip(RoundedCornerShape(6.dp))
-							.background(MaterialTheme.colorScheme.secondaryContainer)
-							.padding(horizontal = 8.dp, vertical = 3.dp)
-					) {
-						Text(
-							text = "GPL-3.0-only",
-							style = MaterialTheme.typography.labelMedium,
-							fontWeight = FontWeight.SemiBold,
-							color = MaterialTheme.colorScheme.onSecondaryContainer
-						)
-					}
-					Text(
-						text = t.licenseSummary,
-						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-						modifier = Modifier.padding(top = 6.dp)
-					)
-				}
-				// 上游原作者：缩小并后置，不争夺主署名
-				Row(
-					modifier = Modifier
-						.fillMaxWidth()
-						.padding(top = 2.dp)
-						.clip(RoundedCornerShape(8.dp))
-						.clickable(
-							onClickLabel = t.openGithub,
-							role = Role.Button
-						) {
-							uriHandler.openUri("https://github.com/ishanjain28/jellyfin-saf-provider")
-						}
-						.heightIn(min = 48.dp)
-						.padding(horizontal = 4.dp),
-					verticalAlignment = Alignment.CenterVertically
-				) {
-					Text(
-						text = t.aboutUpstreamAuthor,
-						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onSurfaceVariant
-					)
-				}
-				SubtleDivider(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
 				// 设置区
 				Text(t.language, style = MaterialTheme.typography.titleSmall)
 				AppLanguage.entries.forEach { option ->
@@ -1918,12 +1873,57 @@ private fun AppInfoDialog(
 					)
 				}
 				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
+				// 归属与许可：协议、上游作者、主作者作为一组放在面板下方
+				Column {
+					Box(
+						modifier = Modifier
+							.clip(RoundedCornerShape(6.dp))
+							.background(MaterialTheme.colorScheme.secondaryContainer)
+							.padding(horizontal = 8.dp, vertical = 3.dp)
+					) {
+						Text(
+							text = "GPL-3.0-only",
+							style = MaterialTheme.typography.labelMedium,
+							fontWeight = FontWeight.SemiBold,
+							color = MaterialTheme.colorScheme.onSecondaryContainer
+						)
+					}
+					Text(
+						text = t.licenseSummary,
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(top = 6.dp)
+					)
+				}
+				// 上游原作者：缩小后置，不争夺主署名
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(top = 2.dp)
+						.clip(RoundedCornerShape(8.dp))
+						.clickable(
+							onClickLabel = t.openGithub,
+							role = Role.Button
+						) {
+							uriHandler.openUri("https://github.com/ishanjain28/jellyfin-saf-provider")
+						}
+						.heightIn(min = 48.dp)
+						.padding(horizontal = 4.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Text(
+						text = t.aboutUpstreamAuthor,
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
 				Text(
 					text = t.creditsNote,
 					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.padding(top = 2.dp)
 				)
-				// 作者署名放在关于面板最下方
+				// 主作者署名固定在最下方
 				Spacer(modifier = Modifier.height(10.dp))
 				Column(
 					modifier = Modifier
@@ -1975,6 +1975,5 @@ private fun AppInfoDialog(
 		}
 	)
 }
-
 private fun formatGib(bytes: Long): String =
 	String.format("%.2f GiB", bytes / (1024.0 * 1024.0 * 1024.0))

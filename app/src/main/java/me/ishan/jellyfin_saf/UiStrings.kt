@@ -3,6 +3,7 @@
 package me.ishan.jellyfin_saf
 
 import java.util.Locale
+import me.ishan.jellyfin_saf.ui.theme.AppStyle
 
 /** 界面上所有可见文案，中英日三份。 */
 data class UiStrings(
@@ -76,6 +77,7 @@ data class UiStrings(
 	val artwork: String,
 	val database: String,
 	val pageStyle: String,
+	val styleName: (AppStyle) -> String,
 	val exportDiag: String,
 	val exportFailed: String,
 	val partialLabel: String,
@@ -85,10 +87,15 @@ data class UiStrings(
 	val chinese: String,
 	val japanese: String,
 	val about: String,
-	val originalAuthor: String,
-	val forkMaintainer: String,
+	val aboutAuthor: String,
+	val aboutUpstreamAuthor: String,
+	val licenseSummary: String,
+	val openGithub: String,
 	val close: String,
 	val creditsNote: String,
+	val librarySection: String,
+	val audioCacheSection: String,
+	val maintenanceSection: String,
 	val statsRefreshed: String,
 	val evicted: (Int) -> String,
 	val partialDeleted: String,
@@ -183,6 +190,14 @@ private val EN = UiStrings(
 	artwork = "Artwork",
 	database = "Database",
 	pageStyle = "Page style",
+	styleName = { style ->
+		when (style) {
+			AppStyle.DARK_BLUE -> "Deep blue"
+			AppStyle.DARK_GREEN -> "Forest green"
+			AppStyle.LIGHT_BLUE -> "Sky blue"
+			AppStyle.LIGHT_GREEN -> "Meadow green"
+		}
+	},
 	exportDiag = "Export diagnostics",
 	exportFailed = "Export failed",
 	partialLabel = "Pending",
@@ -192,10 +207,15 @@ private val EN = UiStrings(
 	chinese = "中文",
 	japanese = "日本語",
 	about = "About",
-	originalAuthor = "Original author: ishanjain28",
-	forkMaintainer = "This version heavily modified by lc3124",
+	aboutAuthor = "Author",
+	aboutUpstreamAuthor = "Original project author: ishanjain28 · upstream repo ↗",
+	licenseSummary = "GPL-3.0-only: free to use, modify and redistribute; redistributions must keep copyright and license notices, provide the corresponding source, and use the same license.",
+	openGithub = "Open on GitHub",
 	close = "Close",
 	creditsNote = "Unofficial fork, published only on GitHub. No warranty.",
+	librarySection = "Library",
+	audioCacheSection = "Audio & cache",
+	maintenanceSection = "Sync & maintenance",
 	statsRefreshed = "Cache stats refreshed",
 	evicted = { n -> "Evicted $n tracks" },
 	partialDeleted = "Unfinished downloads removed (favourites kept)",
@@ -290,6 +310,14 @@ private val ZH = EN.copy(
 	artwork = "封面",
 	database = "数据库",
 	pageStyle = "页面风格",
+	styleName = { style ->
+		when (style) {
+			AppStyle.DARK_BLUE -> "深海蓝"
+			AppStyle.DARK_GREEN -> "森林绿"
+			AppStyle.LIGHT_BLUE -> "晴空蓝"
+			AppStyle.LIGHT_GREEN -> "青草绿"
+		}
+	},
 	exportDiag = "导出诊断日志",
 	exportFailed = "导出失败",
 	partialLabel = "待缓存",
@@ -299,10 +327,15 @@ private val ZH = EN.copy(
 	chinese = "中文",
 	japanese = "日本語",
 	about = "关于",
-	originalAuthor = "原作者：ishanjain28",
-	forkMaintainer = "此版本由 lc3124 深度修改",
+	aboutAuthor = "作者",
+	aboutUpstreamAuthor = "原项目作者：ishanjain28 · 上游仓库 ↗",
+	licenseSummary = "GPL-3.0-only：可自由使用、修改与再分发；再分发时须保留版权与许可声明、提供对应源码，并以相同许可证授权。",
+	openGithub = "在 GitHub 打开",
 	close = "关闭",
 	creditsNote = "非官方 fork，仅在 GitHub 发布，不提供任何担保。",
+	librarySection = "资料库",
+	audioCacheSection = "音质与缓存",
+	maintenanceSection = "同步与维护",
 	statsRefreshed = "缓存统计已刷新",
 	evicted = { n -> "已淘汰 $n 首" },
 	partialDeleted = "未完成的下载已删除（保留收藏）",
@@ -397,6 +430,14 @@ private val JA = EN.copy(
 	artwork = "アートワーク",
 	database = "データベース",
 	pageStyle = "ページスタイル",
+	styleName = { style ->
+		when (style) {
+			AppStyle.DARK_BLUE -> "ディープブルー"
+			AppStyle.DARK_GREEN -> "フォレストグリーン"
+			AppStyle.LIGHT_BLUE -> "スカイブルー"
+			AppStyle.LIGHT_GREEN -> "メドウグリーン"
+		}
+	},
 	exportDiag = "診断ログを書き出す",
 	exportFailed = "書き出しに失敗しました",
 	partialLabel = "未キャッシュ",
@@ -406,10 +447,15 @@ private val JA = EN.copy(
 	chinese = "中文",
 	japanese = "日本語",
 	about = "このアプリについて",
-	originalAuthor = "原作者：ishanjain28",
-	forkMaintainer = "このバージョンは lc3124 が大幅に改変",
+	aboutAuthor = "作者",
+	aboutUpstreamAuthor = "オリジナル作者：ishanjain28 · 上流リポジトリ ↗",
+	licenseSummary = "GPL-3.0-only：自由に使用・改変・再配布できます。再配布時は著作権とライセンスの表示を保持し、対応するソースコードを提供し、同じライセンスを適用する必要があります。",
+	openGithub = "GitHub で開く",
 	close = "閉じる",
 	creditsNote = "非公式フォーク。GitHub のみで公開、保証はありません。",
+	librarySection = "ライブラリ",
+	audioCacheSection = "音質とキャッシュ",
+	maintenanceSection = "同期とメンテナンス",
 	statsRefreshed = "キャッシュ統計を更新しました",
 	evicted = { n -> "$n 曲を削除しました" },
 	partialDeleted = "未完了のダウンロードを削除しました（お気に入りは保持）",

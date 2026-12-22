@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -28,15 +29,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,7 +49,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -63,11 +70,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -106,14 +117,23 @@ class MainActivity : ComponentActivity() {
 			}
 			JellyfinSaf(style = style) {
 				Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-					JellyfinSettings(
-						modifier = Modifier.padding(innerPadding),
-						style = style,
-						onStyleChange = { selected ->
-							style = selected
-							uiPrefs.edit().putString("style", selected.id).apply()
-						}
-					)
+					Box(
+						modifier = Modifier
+							.fillMaxSize()
+							.padding(innerPadding),
+						contentAlignment = Alignment.TopCenter
+					) {
+						JellyfinSettings(
+							modifier = Modifier
+								.widthIn(max = 560.dp)
+								.fillMaxWidth(),
+							style = style,
+							onStyleChange = { selected ->
+								style = selected
+								uiPrefs.edit().putString("style", selected.id).apply()
+							}
+						)
+					}
 				}
 			}
 		}
@@ -328,21 +348,24 @@ fun JellyfinSettings(
 		Row(
 			modifier = Modifier
 				.fillMaxWidth()
-				.padding(top = 12.dp, bottom = 8.dp),
+				.padding(top = 8.dp, bottom = 8.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
 			FitTitle(
 				text = t.brand,
 				modifier = Modifier
 					.weight(1f)
-					.padding(end = 16.dp)
+					.padding(end = 8.dp)
 			)
-			TextButton(
+			IconButton(
 				onClick = { showInfo = true },
-				modifier = Modifier.size(40.dp),
-				contentPadding = PaddingValues(0.dp)
+				modifier = Modifier.size(48.dp)
 			) {
-				Text(text = "ⓘ", style = MaterialTheme.typography.titleLarge)
+				Icon(
+					imageVector = Icons.Filled.Info,
+					contentDescription = t.about,
+					tint = MaterialTheme.colorScheme.primary
+				)
 			}
 		}
 		
@@ -355,8 +378,14 @@ fun JellyfinSettings(
 				Column(
 					modifier = Modifier
 						.fillMaxWidth()
+						.background(Brush.linearGradient(style.gradient))
 						.background(
-							Brush.linearGradient(style.gradient)
+							Brush.verticalGradient(
+								listOf(
+									Color.Black.copy(alpha = 0.10f),
+									Color.Black.copy(alpha = 0.22f)
+								)
+							)
 						)
 						.padding(horizontal = 18.dp, vertical = 16.dp)
 				) {
@@ -377,7 +406,7 @@ fun JellyfinSettings(
 							Text(
 								text = manager.getUrl(),
 								style = MaterialTheme.typography.bodySmall,
-								color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
+								color = Color.White.copy(alpha = 0.85f)
 							)
 						}
 						
@@ -540,8 +569,10 @@ fun JellyfinSettings(
 			}
 		}
 		
-		HorizontalDivider(modifier = Modifier.padding(vertical = 20.dp))
-		
+		SubtleDivider(modifier = Modifier.padding(vertical = 18.dp))
+
+		SectionLabel(text = t.librarySection)
+
 		if (isAuthenticated) {
 			libraryStats?.let { stats ->
 				Text(
@@ -549,7 +580,7 @@ fun JellyfinSettings(
 					style = MaterialTheme.typography.bodyMedium,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					modifier = Modifier
-						.padding(bottom = 8.dp)
+						.padding(bottom = 10.dp)
 						.align(Alignment.Start)
 				)
 			} ?: Text(
@@ -557,7 +588,7 @@ fun JellyfinSettings(
 				style = MaterialTheme.typography.bodyMedium,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 				modifier = Modifier
-					.padding(bottom = 8.dp)
+					.padding(bottom = 10.dp)
 					.align(Alignment.Start)
 			)
 		}
@@ -571,15 +602,16 @@ fun JellyfinSettings(
 			onClick = { showScanDialog = true }
 		)
 		
-		Spacer(modifier = Modifier.height(16.dp))
+		Spacer(modifier = Modifier.height(20.dp))
 		
-				Text(
+		SectionLabel(text = t.audioCacheSection)
+		Text(
 			text = t.audioQuality,
 			style = MaterialTheme.typography.titleSmall,
-			color = MaterialTheme.colorScheme.primary,
+			color = MaterialTheme.colorScheme.onSurface,
 			modifier = Modifier.align(Alignment.Start)
 		)
-		Spacer(modifier = Modifier.height(6.dp))
+		Spacer(modifier = Modifier.height(8.dp))
 		Row(
 			modifier = Modifier.fillMaxWidth(),
 			horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -624,7 +656,7 @@ fun JellyfinSettings(
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 			modifier = Modifier
 				.align(Alignment.Start)
-				.padding(top = 4.dp)
+				.padding(top = 6.dp)
 		)
 		
 		Spacer(modifier = Modifier.height(12.dp))
@@ -682,7 +714,7 @@ fun JellyfinSettings(
 			color = MaterialTheme.colorScheme.onSurfaceVariant
 		)
 		
-		Spacer(modifier = Modifier.height(8.dp))
+		Spacer(modifier = Modifier.height(12.dp))
 		
 		// Complete partially downloaded tracks
 		Button(
@@ -727,8 +759,10 @@ fun JellyfinSettings(
 			}
 		}
 		
-		Spacer(modifier = Modifier.height(8.dp))
-		
+		Spacer(modifier = Modifier.height(24.dp))
+
+		SectionLabel(text = t.maintenanceSection)
+
 		// 同步点赞：点开弹窗选推送 / 拉取
 		EntryCard(
 			title = t.syncLikes,
@@ -1023,6 +1057,28 @@ private fun FitTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+	Text(
+		text = text,
+		style = MaterialTheme.typography.labelLarge,
+		fontWeight = FontWeight.SemiBold,
+		color = MaterialTheme.colorScheme.primary,
+		modifier = modifier
+			.fillMaxWidth()
+			.padding(top = 4.dp, bottom = 8.dp)
+	)
+}
+
+@Composable
+private fun SubtleDivider(modifier: Modifier = Modifier) {
+	HorizontalDivider(
+		modifier = modifier,
+		thickness = 1.dp,
+		color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+	)
+}
+
+@Composable
 private fun EntryCard(
 	title: String,
 	enabled: Boolean = true,
@@ -1031,47 +1087,57 @@ private fun EntryCard(
 	danger: Boolean = false,
 	onClick: () -> Unit
 ) {
+	val contentAlpha = if (enabled || busy) 1f else 0.45f
 	Card(
 		modifier = Modifier.fillMaxWidth(),
+		shape = RoundedCornerShape(16.dp),
+		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
 		colors = CardDefaults.cardColors(
 			containerColor = MaterialTheme.colorScheme.surfaceVariant
 		)
 	) {
-		Column {
+		Column(modifier = Modifier.animateContentSize()) {
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.clickable(enabled = enabled, onClick = onClick)
-					.padding(horizontal = 16.dp, vertical = 12.dp),
+					.clickable(
+						enabled = enabled,
+						role = Role.Button,
+						onClick = onClick
+					)
+					.padding(horizontal = 16.dp, vertical = 12.dp)
+					.alpha(contentAlpha),
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				Text(
 					text = title,
 					style = MaterialTheme.typography.titleMedium,
+					fontWeight = FontWeight.SemiBold,
 					color = if (danger) MaterialTheme.colorScheme.error
 					else MaterialTheme.colorScheme.onSurface
 				)
 				Spacer(modifier = Modifier.weight(1f))
 				if (busy) {
 					CircularProgressIndicator(
-						modifier = Modifier.size(16.dp),
+						modifier = Modifier.size(18.dp),
 						strokeWidth = 2.dp
 					)
 				} else {
-					Text(
-						text = "›",
-						style = MaterialTheme.typography.titleMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant
+					Icon(
+						imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						contentDescription = null,
+						tint = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.size(20.dp)
 					)
 				}
 			}
-			if (busy && progress.isNotBlank()) {
+			AnimatedVisibility(visible = busy && progress.isNotBlank()) {
 				Text(
 					text = progress,
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					maxLines = 2,
-					modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+					modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
 				)
 			}
 		}
@@ -1089,8 +1155,9 @@ private fun MenuOption(
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
-			.clickable(enabled = enabled, onClick = onClick)
-			.padding(vertical = 10.dp)
+			.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+			.padding(horizontal = 4.dp, vertical = 12.dp)
+			.alpha(if (enabled) 1f else 0.55f)
 	) {
 		Text(
 			text = title,
@@ -1124,10 +1191,18 @@ private fun CacheStatsTable(
 ) {
 	val audioBytes = breakdown.partialFilesSize + breakdown.completeFilesSize
 	val songs = breakdown.completeSongsNum + breakdown.partialSongsNum
+	val numberStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+	val bodyNumberStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
 	Card(
 		modifier = Modifier
 			.fillMaxWidth()
-			.clickable(onClick = onRefresh),
+			.clickable(
+				onClickLabel = t.refreshStats,
+				role = Role.Button,
+				onClick = onRefresh
+			),
+		shape = RoundedCornerShape(16.dp),
+		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
 		colors = CardDefaults.cardColors(
 			containerColor = MaterialTheme.colorScheme.surfaceVariant
 		)
@@ -1136,27 +1211,27 @@ private fun CacheStatsTable(
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 14.dp, vertical = 6.dp),
+					.padding(horizontal = 14.dp, vertical = 12.dp),
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				Text(
 					text = t.cachedTotal(formatGib(audioBytes), songs),
-					style = MaterialTheme.typography.titleMedium,
-					fontWeight = FontWeight.Bold,
+					style = numberStyle,
+					fontWeight = FontWeight.SemiBold,
 					modifier = Modifier.weight(1f)
 				)
 				Icon(
 					imageVector = Icons.Filled.Refresh,
-					contentDescription = t.statsRefreshed,
+					contentDescription = null,
 					tint = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier.size(18.dp)
+					modifier = Modifier.size(20.dp)
 				)
 			}
-			HorizontalDivider()
+			SubtleDivider()
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(vertical = 6.dp)
+					.padding(horizontal = 8.dp, vertical = 10.dp)
 			) {
 				listOf(AudioQuality.LOSSLESS, AudioQuality.MEDIUM, AudioQuality.LOW).forEach { q ->
 					Column(
@@ -1165,12 +1240,12 @@ private fun CacheStatsTable(
 					) {
 						Text(
 							text = (breakdown.qualityCounts[q] ?: 0).toString(),
-							style = MaterialTheme.typography.titleMedium,
+							style = numberStyle,
 							fontWeight = FontWeight.SemiBold,
 							color = when (q) {
 								AudioQuality.LOSSLESS -> MaterialTheme.colorScheme.primary
-								AudioQuality.MEDIUM -> MaterialTheme.colorScheme.tertiary
-								AudioQuality.LOW -> MaterialTheme.colorScheme.secondary
+								AudioQuality.MEDIUM -> MaterialTheme.colorScheme.secondary
+								AudioQuality.LOW -> MaterialTheme.colorScheme.onSurfaceVariant
 							}
 						)
 						Text(
@@ -1185,11 +1260,11 @@ private fun CacheStatsTable(
 					}
 				}
 			}
-			HorizontalDivider()
+			SubtleDivider()
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 14.dp, vertical = 5.dp),
+					.padding(horizontal = 14.dp, vertical = 10.dp),
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				Row(
@@ -1203,7 +1278,8 @@ private fun CacheStatsTable(
 					Spacer(modifier = Modifier.width(6.dp))
 					Text(
 						text = favouriteCount.toString(),
-						style = MaterialTheme.typography.bodyMedium,
+						style = bodyNumberStyle,
+						fontWeight = FontWeight.SemiBold,
 						color = MaterialTheme.colorScheme.primary
 					)
 				}
@@ -1216,15 +1292,15 @@ private fun CacheStatsTable(
 					Spacer(modifier = Modifier.width(6.dp))
 					Text(
 						text = breakdown.partialSongsNum.toString(),
-						style = MaterialTheme.typography.bodyMedium
+						style = bodyNumberStyle
 					)
 				}
 			}
-			HorizontalDivider()
+			SubtleDivider()
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 14.dp, vertical = 5.dp)
+					.padding(horizontal = 14.dp, vertical = 10.dp)
 			) {
 				Text(
 					text = "${t.artwork} ${formatMb(breakdown.albumArtsSize)}",
@@ -1243,12 +1319,17 @@ private fun CacheStatsTable(
 }
 
 @Composable
-private fun StyleSwatch(style: AppStyle, selected: Boolean, onClick: () -> Unit) {
+private fun StyleSwatch(
+	style: AppStyle,
+	selected: Boolean,
+	label: String,
+	onClick: () -> Unit
+) {
 	val shape = RoundedCornerShape(12.dp)
 	val scheme = style.colorScheme
 	Box(
 		modifier = Modifier
-			.size(46.dp)
+			.size(48.dp)
 			.clip(shape)
 			.background(scheme.background)
 			.border(
@@ -1257,7 +1338,8 @@ private fun StyleSwatch(style: AppStyle, selected: Boolean, onClick: () -> Unit)
 				else MaterialTheme.colorScheme.outline,
 				shape = shape
 			)
-			.clickable(onClick = onClick)
+			.semantics { contentDescription = label }
+			.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
 			.padding(6.dp)
 	) {
 		Row(
@@ -1289,22 +1371,120 @@ private fun AppInfoDialog(
 	val uriHandler = LocalUriHandler.current
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
+	val authorCardShape = RoundedCornerShape(16.dp)
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text(t.about) },
 		text = {
 			Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+				// 主要作者署名：整卡可点，打开 GitHub
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clip(authorCardShape)
+						.background(MaterialTheme.colorScheme.primaryContainer)
+						.clickable(
+							onClickLabel = t.openGithub,
+							role = Role.Button
+						) {
+							uriHandler.openUri("https://github.com/lc-3124")
+						}
+						.padding(horizontal = 16.dp, vertical = 14.dp)
+				) {
+					Text(
+						text = t.aboutAuthor,
+						style = MaterialTheme.typography.labelMedium,
+						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+					)
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(top = 2.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Text(
+							text = "Lc3124",
+							style = MaterialTheme.typography.titleLarge,
+							fontWeight = FontWeight.SemiBold,
+							color = MaterialTheme.colorScheme.onPrimaryContainer,
+							modifier = Modifier.weight(1f)
+						)
+						Text(
+							text = "↗",
+							style = MaterialTheme.typography.titleMedium,
+							color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+						)
+					}
+					Text(
+						text = "github.com/lc-3124",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+						modifier = Modifier.padding(top = 2.dp)
+					)
+				}
+				// 许可证徽标 + 一句话核心诉求
+				Column(modifier = Modifier.padding(top = 14.dp)) {
+					Box(
+						modifier = Modifier
+							.clip(RoundedCornerShape(6.dp))
+							.background(MaterialTheme.colorScheme.secondaryContainer)
+							.padding(horizontal = 8.dp, vertical = 3.dp)
+					) {
+						Text(
+							text = "GPL-3.0-only",
+							style = MaterialTheme.typography.labelMedium,
+							fontWeight = FontWeight.SemiBold,
+							color = MaterialTheme.colorScheme.onSecondaryContainer
+						)
+					}
+					Text(
+						text = t.licenseSummary,
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(top = 6.dp)
+					)
+				}
+				// 上游原作者：缩小并后置，不争夺主署名
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(top = 2.dp)
+						.clip(RoundedCornerShape(8.dp))
+						.clickable(
+							onClickLabel = t.openGithub,
+							role = Role.Button
+						) {
+							uriHandler.openUri("https://github.com/ishanjain28/jellyfin-saf-provider")
+						}
+						.heightIn(min = 48.dp)
+						.padding(horizontal = 4.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Text(
+						text = t.aboutUpstreamAuthor,
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+				SubtleDivider(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+				// 设置区
 				Text(t.language, style = MaterialTheme.typography.titleSmall)
 				AppLanguage.entries.forEach { option ->
 					Row(
 						modifier = Modifier
 							.fillMaxWidth()
-							.clickable { onLanguageChange(option) },
+							.heightIn(min = 48.dp)
+							.selectable(
+								selected = language == option,
+								role = Role.RadioButton,
+								onClick = { onLanguageChange(option) }
+							)
+							.padding(horizontal = 4.dp),
 						verticalAlignment = Alignment.CenterVertically
 					) {
 						RadioButton(
 							selected = language == option,
-							onClick = { onLanguageChange(option) }
+							onClick = null
 						)
 						Text(
 							text = when (option) {
@@ -1312,11 +1492,12 @@ private fun AppInfoDialog(
 								AppLanguage.ENGLISH -> t.english
 								AppLanguage.CHINESE -> t.chinese
 								AppLanguage.JAPANESE -> t.japanese
-							}
+							},
+							modifier = Modifier.padding(start = 4.dp)
 						)
 					}
 				}
-				HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
 				Text(t.pageStyle, style = MaterialTheme.typography.titleSmall)
 				Row(
 					modifier = Modifier
@@ -1328,11 +1509,12 @@ private fun AppInfoDialog(
 						StyleSwatch(
 							style = option,
 							selected = option == style,
+							label = t.styleName(option),
 							onClick = { onStyleChange(option) }
 						)
 					}
 				}
-				HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
 				TextButton(
 					onClick = {
 						scope.launch {
@@ -1344,34 +1526,16 @@ private fun AppInfoDialog(
 							).show()
 						}
 					},
-					contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+					modifier = Modifier.heightIn(min = 48.dp),
+					contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
 				) {
 					Text(t.exportDiag)
 				}
-				HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-				Text(
-					text = t.originalAuthor,
-					color = MaterialTheme.colorScheme.primary,
-					modifier = Modifier
-						.fillMaxWidth()
-						.clickable {
-							uriHandler.openUri("https://github.com/ishanjain28/jellyfin-saf-provider")
-						}
-						.padding(vertical = 6.dp)
-				)
-				Text(
-					text = t.forkMaintainer,
-					color = MaterialTheme.colorScheme.primary,
-					modifier = Modifier
-						.fillMaxWidth()
-						.clickable { uriHandler.openUri("https://github.com/lc-3124") }
-						.padding(vertical = 6.dp)
-				)
+				SubtleDivider(modifier = Modifier.padding(bottom = 12.dp))
 				Text(
 					text = t.creditsNote,
 					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier.padding(top = 8.dp)
+					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
 		},

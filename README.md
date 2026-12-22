@@ -2,13 +2,13 @@
 
 <h1 align="center">Jellyfin Provider for Poweramp</h1>
 
-<p align="center">[English](README.en.md) | <b>中文</b></p>
+### README文档： [English](README.en.md) | 中文
 
 把 [Jellyfin](https://jellyfin.org) 音乐库通过 Android 的 **Storage Access Framework（SAF）**
 暴露成文件夹，让只认本地文件的播放器（主要针对 [Poweramp](https://powerampapp.com/)）也能浏览、
 播放、离线缓存你的服务器音乐。
 
-仓库提供三个入口：
+软件提供三个入口：
 
 | 入口 | 用途 |
 | --- | --- |
@@ -124,7 +124,7 @@ Poweramp ── SAF (content://) ──> JellyfinMusicProvider (DocumentsProvide
 
 ## 收藏同步
 
-“同步点赞”点开弹窗，两个方向都要手动触发；**扫描资料库不会再自动拉取**。
+“同步点赞”点开弹窗，两个方向都要手动触发；
 
 **拉取（Jellyfin → Poweramp）**
 
@@ -148,7 +148,7 @@ Poweramp ── SAF (content://) ──> JellyfinMusicProvider (DocumentsProvide
 
 **全量扫描**
 
-- 按专辑抓取曲目，4 路并发（这台服务器 `/Items` 约 3–6 请求/秒，4 路已够）；
+- 按专辑抓取曲目，4 路并发；
 - 每张专辑一次批量写入，不再一首一个事务；超过 100 首的合集会翻页；
 - 完成后删掉服务器上已经不存在的曲目，并记录同步游标；
 - 实测 2,053 张专辑 / 18,670 首约 **83 秒**。
@@ -186,6 +186,8 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 2. 转码档首次播放需要等待服务器启动 ffmpeg（约 1 秒），随后边下边播；波形图在整首下载完后出现。
 3. 收藏同步的“取消”只作用于 Poweramp 已经扫描到的曲目，未扫描的远端收藏会被保留。
 4. 缓存淘汰、删除、统计都以“真正播放过”的曲目为准，预取不会写入磁盘。
+5. 部分定制系统会阉割掉文件选择器的`saf`选项，后续会内置基于`shizuku`的系统文件选择器的临时修改方案，将厂商指定的文件选择器换成Android系统自带的。
+6. 
 
 ## 语言
 

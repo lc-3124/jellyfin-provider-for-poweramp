@@ -34,6 +34,10 @@ interface TrackDao {
     @Query("SELECT COUNT(*) FROM track_metadata")
     fun getTrackCount(): Int
 
+    /** 与 LocalLibrary 分组一致：album_id 为空的孤儿曲目归入同一个 Unknown Album。 */
+    @Query("SELECT COUNT(DISTINCT COALESCE(album_id, '')) FROM track_metadata")
+    fun getAlbumCount(): Int
+
     @Query("DELETE FROM track_metadata WHERE id IN (:ids)")
     fun deleteTracksByIds(ids: List<UUID>)
 

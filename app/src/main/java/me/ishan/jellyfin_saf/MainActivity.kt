@@ -62,11 +62,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +90,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -183,7 +188,13 @@ fun JellyfinSettings(
 	var showResetConfirm by remember { mutableStateOf(false) }
 	var isScanning by remember { mutableStateOf(false) }
 	var scanProgress by remember { mutableStateOf("") }
-	var libraryStats by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+	var statsState by remember {
+		mutableStateOf(LibraryStatsState(lastSuccess = manager.loadLastLibraryStats()))
+	}
+	var statsRefreshNonce by remember { mutableStateOf(0) }
+	val requestStatsRefresh: () -> Unit = {
+		if (!statsState.loading) statsRefreshNonce++
+	}
 	
 	val performScan: (JellyfinClientManager.ScanMode) -> Unit = { mode ->
 		isScanning = true
@@ -207,6 +218,7 @@ fun JellyfinSettings(
 					}
 					Toast.makeText(context, scanProgress, Toast.LENGTH_LONG).show()
 					isScanning = false
+					statsRefreshNonce++
 				}
 				
 				// 扫描完成后重建目录树；收藏同步（拉取/推送）改为手动入口
@@ -324,17 +336,39 @@ fun JellyfinSettings(
 		}
 	}
 	
-	LaunchedEffect(isAuthenticated) {
-		if (isAuthenticated) {
-			scope.launch(Dispatchers.IO) {
-				val stats = manager.getLibraryStats()
-				withContext(Dispatchers.Main) {
-					libraryStats = stats
+	val lifecycleOwner = LocalLifecycleOwner.current
+	val statsStateRef = rememberUpdatedState(statsState)
+	val isAuthenticatedRef = rememberUpdatedState(isAuthenticated)
+	
+	LaunchedEffect(isAuthenticated, statsRefreshNonce) {
+		if (!isAuthenticated) {
+			statsState = LibraryStatsState()
+			return@LaunchedEffect
+		}
+		statsState = statsState.beginLoad(System.currentTimeMillis())
+		val result = manager.getLibraryStats()
+		val local = if (result is LibraryStatsResult.Failure && statsState.lastSuccess == null) {
+			manager.getLocalLibraryStats()
+		} else {
+			null
+		}
+		statsState = statsState.applyResult(result, local, System.currentTimeMillis())
+	}
+	
+	DisposableEffect(lifecycleOwner) {
+		val observer = LifecycleEventObserver { _, event ->
+			if (event == Lifecycle.Event.ON_RESUME) {
+				val state = statsStateRef.value
+				if (isAuthenticatedRef.value &&
+					!state.loading &&
+					shouldAutoRefresh(state, System.currentTimeMillis())
+				) {
+					statsRefreshNonce++
 				}
 			}
-		} else {
-			libraryStats = null
 		}
+		lifecycleOwner.lifecycle.addObserver(observer)
+		onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
 	}
 	
 	Column(
@@ -420,6 +454,8 @@ fun JellyfinSettings(
 										password = ""
 										latencyMs = null
 										latencyFailed = false
+										statsState = LibraryStatsState()
+										statsRefreshNonce = 0
 										isAuthenticated = false
 									}
 								},
@@ -574,22 +610,18 @@ fun JellyfinSettings(
 		SectionLabel(text = t.librarySection)
 
 		if (isAuthenticated) {
-			libraryStats?.let { stats ->
-				Text(
-					text = t.libraryStats(stats.first, stats.second),
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier
-						.padding(bottom = 10.dp)
-						.align(Alignment.Start)
-				)
-			} ?: Text(
-				text = t.fetchingStats,
-				style = MaterialTheme.typography.bodyMedium,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-				modifier = Modifier
-					.padding(bottom = 10.dp)
-					.align(Alignment.Start)
+			LibraryStatsRow(
+				t = t,
+				state = statsState,
+				onRefresh = requestStatsRefresh,
+				onRelogin = {
+					scope.launch {
+						manager.logout()
+						statsState = LibraryStatsState()
+						statsRefreshNonce = 0
+						isAuthenticated = false
+					}
+				}
 			)
 		}
 		
@@ -1180,6 +1212,144 @@ private fun MenuOption(
 
 private fun formatMb(bytes: Long): String =
 	String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+
+
+@Composable
+private fun LibraryStatsRow(
+	t: UiStrings,
+	state: LibraryStatsState,
+	onRefresh: () -> Unit,
+	onRelogin: () -> Unit
+) {
+	val display = resolveLibraryStatsDisplay(state)
+	Column(
+		modifier = Modifier
+			.fillMaxWidth()
+			.padding(bottom = 8.dp)
+	) {
+		val serverStats = display.serverStats
+		when {
+			serverStats != null -> {
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Text(
+						text = t.libraryStats(serverStats.albums, serverStats.tracks),
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.weight(1f)
+					)
+					if (display.loading) {
+						CircularProgressIndicator(
+							modifier = Modifier.size(14.dp),
+							strokeWidth = 2.dp,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					} else {
+						IconButton(
+							onClick = onRefresh,
+							modifier = Modifier.size(28.dp)
+						) {
+							Icon(
+								imageVector = Icons.Filled.Refresh,
+								contentDescription = t.libraryStatsRefresh,
+								tint = MaterialTheme.colorScheme.onSurfaceVariant,
+								modifier = Modifier.size(18.dp)
+							)
+						}
+					}
+				}
+				display.error?.let { error ->
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Text(
+							text = t.libraryStatsStale(statsErrorText(t, error)),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.error,
+							modifier = Modifier.weight(1f)
+						)
+						StatsActionButton(
+							label = if (error.isAuthError()) t.relogin else t.retry,
+							enabled = !display.loading,
+							onClick = if (error.isAuthError()) onRelogin else onRefresh
+						)
+					}
+				}
+			}
+			
+			display.loading -> {
+				Text(
+					text = t.fetchingStats,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.align(Alignment.Start)
+				)
+			}
+			
+			else -> {
+				val error = display.error
+				if (error != null) {
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Text(
+							text = t.libraryStatsFailed(statsErrorText(t, error)),
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.error,
+							modifier = Modifier.weight(1f)
+						)
+						StatsActionButton(
+							label = if (error.isAuthError()) t.relogin else t.retry,
+							enabled = true,
+							onClick = if (error.isAuthError()) onRelogin else onRefresh
+						)
+					}
+				} else {
+					Text(
+						text = t.fetchingStats,
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.align(Alignment.Start)
+					)
+				}
+				display.localStats?.let { local ->
+					Text(
+						text = t.localLibraryStats(local.albums, local.tracks),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(top = 2.dp)
+					)
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun StatsActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+	TextButton(
+		onClick = onClick,
+		enabled = enabled,
+		contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+	) {
+		Text(label, style = MaterialTheme.typography.labelLarge)
+	}
+}
+
+private fun LibraryStatsError.isAuthError(): Boolean =
+	this == LibraryStatsError.UNAUTHORIZED || this == LibraryStatsError.NOT_AUTHENTICATED
+
+private fun statsErrorText(t: UiStrings, error: LibraryStatsError): String = when (error) {
+	LibraryStatsError.UNAUTHORIZED, LibraryStatsError.NOT_AUTHENTICATED -> t.statsErrorAuth
+	LibraryStatsError.TIMEOUT -> t.statsErrorTimeout
+	LibraryStatsError.NETWORK -> t.statsErrorNetwork
+	LibraryStatsError.HTTP, LibraryStatsError.INVALID_RESPONSE -> t.statsErrorServer
+	LibraryStatsError.UNKNOWN -> t.statsErrorUnknown
+}
 
 
 @Composable

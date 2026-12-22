@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -180,6 +181,7 @@ class JellyfinClientManager(private val context: Context? = null) {
 		serverUrl = normalized.trimEnd('/')
 		username = user
 		password = pass
+		clearLastLibraryStats()
 	}
 	
 	private fun persistCredentials() {
@@ -359,16 +361,24 @@ class JellyfinClientManager(private val context: Context? = null) {
 	}
 	
 	suspend fun logout() {
-		// invalidate the access token on remote server
-		getApiClient()?.sessionApi?.reportSessionEnded()
-		
-		accessToken = null
-		currentUserId = null
-		albumsCache = null
-		
-		prefs?.edit {
-			remove(KEY_ACCESS_TOKEN)
-			remove(KEY_USER_ID)
+		try {
+			// invalidate the access token on remote server；远程已失效/断网也必须清本地会话
+			getApiClient()?.sessionApi?.reportSessionEnded()
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			Log.w(TAG, "Failed to report session end; clearing local session anyway", e)
+		} finally {
+			accessToken = null
+			currentUserId = null
+			api = null
+			albumsCache = null
+			
+			prefs?.edit {
+				remove(KEY_ACCESS_TOKEN)
+				remove(KEY_USER_ID)
+			}
+			clearLastLibraryStats()
 		}
 	}
 	
@@ -442,33 +452,126 @@ class JellyfinClientManager(private val context: Context? = null) {
 	}
 	
 	/**
-	 * Get library stats (total albums, total tracks)
+	 * Get library stats (total albums, total tracks).
+	 * 失败返回 Failure 而不是 0 to 0：Success(0,0) 才代表服务器确实是空库。
 	 */
-	suspend fun getLibraryStats(): Pair<Int, Int> = withContext(Dispatchers.IO) {
-		val apiClient = getApiClient() ?: return@withContext 0 to 0
-		val userId = currentUserId ?: return@withContext 0 to 0
+	suspend fun getLibraryStats(): LibraryStatsResult = withContext(Dispatchers.IO) {
+		val startedAt = System.currentTimeMillis()
+		val fail = { error: LibraryStatsError, detail: String? ->
+			val elapsed = System.currentTimeMillis() - startedAt
+			Log.w(TAG, "Library stats failed: $error ($detail) elapsedMs=$elapsed")
+			DiagLog.i("STATS", "server failed error=$error detail=$detail elapsedMs=$elapsed")
+			LibraryStatsResult.Failure(error, detail)
+		}
+		
+		val apiClient = getApiClient()
+			?: return@withContext fail(LibraryStatsError.NOT_AUTHENTICATED, "api client unavailable")
+		val userId = currentUserId
+			?: return@withContext fail(LibraryStatsError.NOT_AUTHENTICATED, "userId unavailable")
 		
 		try {
 			val albumsResult = apiClient.itemsApi.getItems(
-				userId = userId,
-				includeItemTypes = setOf(BaseItemKind.MUSIC_ALBUM),
-				recursive = true,
-				limit = 1
+				GetItemsRequest(
+					userId = userId,
+					includeItemTypes = setOf(BaseItemKind.MUSIC_ALBUM),
+					recursive = true,
+					limit = 1,
+					enableTotalRecordCount = true
+				)
 			)
 			val tracksResult = apiClient.itemsApi.getItems(
-				userId = userId,
-				includeItemTypes = setOf(BaseItemKind.AUDIO),
-				recursive = true,
-				limit = 1
+				GetItemsRequest(
+					userId = userId,
+					includeItemTypes = setOf(BaseItemKind.AUDIO),
+					recursive = true,
+					limit = 1,
+					enableTotalRecordCount = true
+				)
 			)
 			
 			val totalAlbums = albumsResult.content.totalRecordCount
 			val totalTracks = tracksResult.content.totalRecordCount
+			if (totalAlbums < 0 || totalTracks < 0) {
+				return@withContext fail(
+					LibraryStatsError.INVALID_RESPONSE,
+					"negative totalRecordCount albums=$totalAlbums tracks=$totalTracks"
+				)
+			}
 			
-			totalAlbums to totalTracks
+			val stats = LibraryStats(
+				albums = totalAlbums,
+				tracks = totalTracks,
+				source = LibraryStatsSource.SERVER,
+				fetchedAt = System.currentTimeMillis()
+			)
+			saveLastLibraryStats(stats)
+			val elapsed = System.currentTimeMillis() - startedAt
+			Log.d(TAG, "Library stats ok: albums=$totalAlbums tracks=$totalTracks elapsedMs=$elapsed")
+			DiagLog.i("STATS", "server ok albums=$totalAlbums tracks=$totalTracks elapsedMs=$elapsed")
+			LibraryStatsResult.Success(stats)
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: InvalidStatusException) {
+			fail(LibraryStatsError.UNAUTHORIZED.takeIf { e.status == 401 || e.status == 403 }
+				?: LibraryStatsError.HTTP, "HTTP ${e.status}")
 		} catch (e: Exception) {
-			Log.e(TAG, "Failed to get library stats", e)
-			0 to 0
+			val error = classifyLibraryStatsError(e)
+			val detail = "${e.javaClass.simpleName}: ${e.message ?: ""}"
+			Log.w(TAG, "Failed to get library stats", e)
+			fail(error, detail)
+		}
+	}
+	
+	/** 上次成功保存的服务器统计；仅当服务器地址与当前用户都匹配时有效。 */
+	fun loadLastLibraryStats(): LibraryStats? {
+		val p = prefs ?: return null
+		val url = p.getString(KEY_LAST_STATS_URL, null) ?: return null
+		val user = p.getString(KEY_LAST_STATS_USER, null) ?: return null
+		if (url != serverUrl.trim() || user != currentUserId?.toString()) return null
+		val albums = p.getInt(KEY_LAST_STATS_ALBUMS, -1)
+		val tracks = p.getInt(KEY_LAST_STATS_TRACKS, -1)
+		val at = p.getLong(KEY_LAST_STATS_AT, 0L)
+		if (albums < 0 || tracks < 0 || at <= 0L) return null
+		return LibraryStats(albums, tracks, LibraryStatsSource.SERVER, at)
+	}
+	
+	private fun saveLastLibraryStats(stats: LibraryStats) {
+		val userId = currentUserId?.toString() ?: return
+		prefs?.edit {
+			putInt(KEY_LAST_STATS_ALBUMS, stats.albums)
+			putInt(KEY_LAST_STATS_TRACKS, stats.tracks)
+			putLong(KEY_LAST_STATS_AT, stats.fetchedAt)
+			putString(KEY_LAST_STATS_URL, serverUrl.trim())
+			putString(KEY_LAST_STATS_USER, userId)
+		}
+	}
+	
+	private fun clearLastLibraryStats() {
+		prefs?.edit {
+			remove(KEY_LAST_STATS_ALBUMS)
+			remove(KEY_LAST_STATS_TRACKS)
+			remove(KEY_LAST_STATS_AT)
+			remove(KEY_LAST_STATS_URL)
+			remove(KEY_LAST_STATS_USER)
+		}
+	}
+	
+	/** 本地 DB 计数，仅用作服务器统计失败且没有上次成功值时的离线回退。 */
+	suspend fun getLocalLibraryStats(): LibraryStats? = withContext(Dispatchers.IO) {
+		val dao = db?.trackDao() ?: return@withContext null
+		try {
+			LibraryStats(
+				albums = dao.getAlbumCount(),
+				tracks = dao.getTrackCount(),
+				source = LibraryStatsSource.LOCAL_DB,
+				fetchedAt = System.currentTimeMillis()
+			)
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			Log.w(TAG, "Failed to read local library stats", e)
+			DiagLog.i("STATS", "local failed error=${e.javaClass.simpleName}")
+			null
 		}
 	}
 	
@@ -609,7 +712,11 @@ class JellyfinClientManager(private val context: Context? = null) {
 	): LibrarySyncResult = withContext(Dispatchers.IO) {
 		val startedAt = System.currentTimeMillis()
 		val dao = db?.trackDao()
-		val stats = runCatching { getLibraryStats() }.getOrDefault(0 to 0)
+		val statsResult = getLibraryStats()
+		val serverTracks = (statsResult as? LibraryStatsResult.Success)?.stats?.tracks
+		if (statsResult is LibraryStatsResult.Failure) {
+			Log.w(TAG, "Library stats unavailable during sync: ${statsResult.error}")
+		}
 		val dbCount = dao?.getTrackCount() ?: 0
 		// 0.9 之前没有 path 列，升级后要补一次全量，否则目录树没法从本地重建
 		val missingPaths = dbCount - (dao?.getPathCount() ?: 0)
@@ -619,8 +726,8 @@ class JellyfinClientManager(private val context: Context? = null) {
 		
 		// 服务器上总有极少数没有专辑归属的曲目（albumId=null），按专辑扫永远扫不到。
 		// 只要差距在容忍范围内就当作“一致”，避免每次扫描都被迫全量重扫。
-		val deficit = stats.second - dbCount
-		val consistent = dbCount > 0 && deficit in 0..ORPHAN_TOLERANCE
+		val consistent = serverTracks != null && dbCount > 0 &&
+			(serverTracks - dbCount) in 0..ORPHAN_TOLERANCE
 		
 		// 旧版本升级上来：库里已经是完整的，但还没有游标，不必重扫一遍
 		if (mode != ScanMode.FULL && cursor == null && consistent &&
@@ -633,12 +740,19 @@ class JellyfinClientManager(private val context: Context? = null) {
 			)
 		}
 		
-		val needFull = mode == ScanMode.FULL || cursor == null || dbCount == 0 ||
-			(mode == ScanMode.AUTO && !consistent) || missingPaths > ORPHAN_TOLERANCE
+		// stats 失败时为 null，不能当作 0 而误触发全量
+		val needFull = decideNeedFull(
+			mode = mode,
+			hasCursor = cursor != null,
+			dbCount = dbCount,
+			missingPaths = missingPaths,
+			serverTracks = serverTracks,
+			orphanTolerance = ORPHAN_TOLERANCE
+		)
 		if (needFull) {
 			fullScan(dao, shouldContinue, onProgress, startedAt)
 		} else {
-			incrementalScan(dao, cursor!!, stats, shouldContinue, onProgress, startedAt)
+			incrementalScan(dao, cursor!!, serverTracks, shouldContinue, onProgress, startedAt)
 		}
 	}
 	
@@ -706,7 +820,7 @@ class JellyfinClientManager(private val context: Context? = null) {
 	private suspend fun incrementalScan(
 		dao: TrackDao?,
 		cursor: LocalDateTime,
-		stats: Pair<Int, Int>,
+		serverTracks: Int?,
 		shouldContinue: () -> Boolean,
 		onProgress: suspend (Int, Int) -> Unit,
 		startedAt: Long
@@ -748,8 +862,11 @@ class JellyfinClientManager(private val context: Context? = null) {
 			if (items.size < INCREMENTAL_PAGE_SIZE) break
 		}
 		
-		// 增量看不到“删除”。本地比服务器还多，说明中间有删除，退回全量清理
-		if (shouldContinue() && dao != null && dao.getTrackCount() > stats.second) {
+		// 增量看不到“删除”。本地比服务器还多，说明中间有删除，退回全量清理；
+		// 统计失败时无法判断，不能拿未知当 0
+		if (shouldContinue() && dao != null && serverTracks != null &&
+			dao.getTrackCount() > serverTracks
+		) {
 			Log.i(TAG, "Incremental left more tracks than the server, falling back to full scan")
 			return fullScan(dao, shouldContinue, onProgress, startedAt)
 		}
@@ -1307,6 +1424,11 @@ class JellyfinClientManager(private val context: Context? = null) {
 		private const val INCREMENTAL_PAGE_SIZE = 500
 		private const val KEY_SYNC_CURSOR = "library_sync_cursor"
 		private const val KEY_LAST_SYNC = "library_last_sync"
+		private const val KEY_LAST_STATS_ALBUMS = "library_stats_albums"
+		private const val KEY_LAST_STATS_TRACKS = "library_stats_tracks"
+		private const val KEY_LAST_STATS_AT = "library_stats_at"
+		private const val KEY_LAST_STATS_URL = "library_stats_url"
+		private const val KEY_LAST_STATS_USER = "library_stats_user"
 		
 		/** 游标回退量：覆盖扫描期间新写入的曲目，重复 upsert 无副作用。 */
 		private const val CURSOR_MARGIN_MINUTES = 30

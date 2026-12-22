@@ -196,8 +196,9 @@ Poweramp ── SAF (content://) ──> JellyfinMusicProvider (DocumentsProvide
 
 - **Refresh statistics** — tap the cache statistics card (no separate button);
 - **Complete partial downloads** — fills in missing chunks only, keeping progress on failure;
-- **Delete (dialog)** — trim to the cache limit, unfinished downloads, all downloaded tracks,
-  favourite tracks, or reset everything (with confirmation).
+- **Delete (dialog)** — trim to the cache limit, unfinished downloads, delete by quality (lossless /
+  128k / 64k, favourites kept), all downloaded tracks, favourite tracks, or reset everything (with
+  confirmation).
 
 ## Build
 
@@ -219,6 +220,9 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
    not seen are preserved.
 4. Eviction, deletion and statistics are based on tracks that were actually played; prefetching does
    not write to disk.
+5. Some customized ROMs remove the SAF option from the system file picker. The **File picker fix**
+   entry at the bottom of the settings page (Shizuku-based, no root) can temporarily disable the OEM
+   picker and switch to Android's built-in DocumentsUI; remember to restore it after picking folders.
 
 ## Language
 

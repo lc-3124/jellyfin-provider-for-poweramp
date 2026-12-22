@@ -22,17 +22,19 @@ The app publishes three roots:
 ## Disclaimer
 
 > This is a personal fork of
-> [ishanjain28/jellyfin-saf-provider](https://github.com/ishanjain28/jellyfin-saf-provider).
-> **The original author has not reviewed, authorised, or endorsed this fork.** All credit for the
-> original design and implementation belongs to them. Upstream ships no licence file, so this fork
-> claims no additional rights: it exists strictly for technical study and personal experimentation.
+> [ishanjain28/jellyfin-saf-provider](https://github.com/ishanjain28/jellyfin-saf-provider),
+> originally written by Ishan Jain. Upstream adopted the MIT License on 2026-12-19 (upstream issue
+> #5, commit `430fae6`). Relying on MIT's compatibility with the GPL, this fork is released as a
+> whole under **GPL-3.0-only**; the upstream MIT copyright and permission notice are retained in
+> [NOTICE](NOTICE).
 >
-> It is **not** published anywhere except this GitHub repository — no Play Store, no mirrors, no
-> paid or bundled builds. Please do not redistribute it elsewhere or use it commercially.
+> **The original author has not reviewed or endorsed this fork.** All credit for the original
+> design and implementation belongs to Ishan Jain; the fork's modifications are the responsibility
+> of this repository's maintainer.
 >
-> APKs are signed with the **default Android debug key**, not with a maintainer release key. They
-> are provided as-is, without warranty and without any security review. Check the SHA-256 yourself
-> and install at your own risk.
+> Official builds are published only in this repository's Releases. APKs are signed with the
+> **default Android debug key**, not with a maintainer release key, and without any security
+> review. Check the SHA-256 yourself and install at your own risk.
 
 ## Screenshots
 
@@ -222,3 +224,18 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 
 Follows the system language (Chinese / Japanese / English otherwise) and can be pinned from the ⓘ
 dialog; the choice is persisted.
+
+## License
+
+This project as a whole is released under **GNU General Public License v3.0 only (GPL-3.0-only)**;
+see [LICENSE](LICENSE) for the full text.
+
+- The upstream [ishanjain28/jellyfin-saf-provider](https://github.com/ishanjain28/jellyfin-saf-provider)
+  is licensed under the MIT License (Copyright (c) 2026 Ishan Jain). The MIT text and provenance
+  are in [NOTICE](NOTICE).
+- The fork's modifications, combined with the upstream code, are distributed under GPL-3.0-only.
+  When redistributing, keep the MIT and GPLv3 notices and provide the corresponding source as
+  required by the GPLv3.
+
+Subject to the terms of the GPLv3, you may use, modify and redistribute this project, including
+commercially.

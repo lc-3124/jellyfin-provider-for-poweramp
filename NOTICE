@@ -1,0 +1,56 @@
+Jellyfin Provider for Poweramp
+Copyright (C) 2026 lc-3124
+
+This repository is a modified fork of "jellyfin-saf-provider" by Ishan Jain
+(https://github.com/ishanjain28/jellyfin-saf-provider). The combined work is
+licensed under the GNU General Public License, version 3 only (GPL-3.0-only);
+see LICENSE for the full terms.
+
+The upstream project was released under the MIT License on 2026-12-19 (see
+upstream issue #5: https://github.com/ishanjain28/jellyfin-saf-provider/issues/5
+and commit 430fae6905eb825d51c0892f5a66ab17262d5a45). The original MIT notice
+is retained below and applies to the upstream portions of this repository.
+
+--------------------------------------------------------------------------
+Upstream MIT License
+--------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Ishan Jain
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------
+Third-party dependencies
+--------------------------------------------------------------------------
+
+The application links against the following third-party components, whose
+licenses are compatible with GPL-3.0-only:
+
+- Jellyfin Kotlin SDK (org.jellyfin.sdk:jellyfin-core, jellyfin-api,
+  jellyfin-model) - GNU Lesser General Public License v3.0 (LGPL-3.0)
+- AndroidX libraries, Jetpack Compose, Room - Apache License 2.0
+- Kotlin standard library, kotlinx.coroutines, kotlinx.serialization -
+  Apache License 2.0
+- OkHttp, Moshi - Apache License 2.0
+- SLF4J - MIT License
+
+Build-time only (not part of the distributed application): Kotlin compiler,
+KSP, Android Gradle Plugin, JUnit (Eclipse Public License 1.0).

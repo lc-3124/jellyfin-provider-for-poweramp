@@ -22,14 +22,14 @@
 ## 声明
 
 > 本项目是 [ishanjain28/jellyfin-saf-provider](https://github.com/ishanjain28/jellyfin-saf-provider)
-> 的个人 fork。**原作者并未审阅、授权或背书本项目**，原始设计与实现的所有功劳归原作者；上游未附
-> 许可证文件，本 fork 不主张任何额外权利，仅用于技术学习与个人测试。
+> 的个人 fork，原始设计与实现归原作者 Ishan Jain 所有。上游已于 2026-12-19 采用 MIT 许可证
+> （上游 issue #5、提交 `430fae6`）；本 fork 依据 MIT 与 GPLv3 的兼容性，整体以 **GPL-3.0-only**
+> 发布，上游的 MIT 版权与许可声明完整保留在 [NOTICE](NOTICE) 中。
 >
-> 本项目**只在 GitHub 本仓库发布**，不上架任何应用商店，不在其他站点、网盘或任何付费渠道分发，
-> 也请勿用于商业用途。
+> **原作者未审阅或背书本项目**，原始项目的功劳归原作者；本 fork 的修改与缺陷由本仓库维护者负责。
 >
-> 发布的 APK 使用 **Android 默认 debug 证书**签名，并非维护者正式发布证书，未经任何安全审计。
-> 请自行核对 SHA-256，安装与使用风险自负。
+> 发布构建只在 GitHub 本仓库的 Releases 发布，APK 使用 **Android 默认 debug 证书**签名，并非维护者
+> 正式发布证书，未经任何安全审计。请自行核对 SHA-256，安装与使用风险自负。
 
 ## 截图
 
@@ -192,3 +192,14 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ## 语言
 
 默认跟随系统语言（中文 / 日本語 / 其他为英文），也可以在右上角 ⓘ 中手动指定并持久保存。
+
+## 许可证
+
+本项目整体以 **GNU General Public License v3.0 only（GPL-3.0-only）** 发布，完整条款见 [LICENSE](LICENSE)。
+
+- 上游 [ishanjain28/jellyfin-saf-provider](https://github.com/ishanjain28/jellyfin-saf-provider)
+  的原始代码采用 MIT 许可证（Copyright (c) 2026 Ishan Jain），MIT 全文与来源说明见 [NOTICE](NOTICE)；
+- 本 fork 的修改与上游代码合并后的整体作品按 GPL-3.0-only 分发。再分发时请保留 MIT 声明与 GPLv3
+  许可文本，并按 GPLv3 提供对应源码。
+
+在遵守 GPLv3 的前提下，你可以自由使用、修改、再分发本项目（包括商业用途）。

@@ -4,13 +4,14 @@
 >
 > This release is built from a personal fork of
 > [ishanjain28/jellyfin-saf-provider](https://github.com/ishanjain28/jellyfin-saf-provider).
-> **The original author has not reviewed, authorised, or endorsed it.** All credit for the original
-> project belongs to them. Upstream carries no licence file, so this fork claims no additional
-> rights and is provided strictly for technical study and personal testing.
+> **The original author has not reviewed or endorsed this fork.** All credit for the original
+> project belongs to Ishan Jain. Upstream adopted the MIT License on 2026-12-19 (upstream issue #5,
+> commit `430fae6`); this fork as a whole is licensed under GPL-3.0-only and retains the upstream
+> MIT notice in `NOTICE` (full licence in `LICENSE`).
 >
-> 本项目是原作者项目的个人 fork，**未获得原作者授权或背书**，原始项目的功劳归原作者。上游没有
-> 许可证文件，本 fork 不主张任何额外权利，仅供技术学习与个人测试使用。
-> 仅在 GitHub 本仓库发布，不上架应用商店、不镜像、不售卖，也不用于商业用途。
+> 本项目是原作者项目的个人 fork，**原作者未审阅或背书本项目的修改**，原始项目的功劳归原作者。
+> 上游已于 2026-12-19 采用 MIT 许可证（上游 issue #5、提交 `430fae6`）；本 fork 整体以
+> GPL-3.0-only 发布，上游 MIT 声明与 GPLv3 全文分别见仓库的 `NOTICE` 与 `LICENSE`。
 
 ## Highlights
 

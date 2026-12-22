@@ -11,7 +11,8 @@
 这类只认本地文件的播放器可以浏览、流式播放、离线缓存。
 
 - 包名 `me.ishan.jellyfin_saf`，authority `jellyfin.music`
-- fork 自 `ishanjain28/jellyfin-saf-provider`，上游无 LICENSE，README/Release 已声明仅技术用途
+- fork 自 `ishanjain28/jellyfin-saf-provider`；上游自 2026-12-19 起为 MIT（issue #5、提交 `430fae6`），
+  本 fork 整体 GPL-3.0-only，上游 MIT 声明保留在 `NOTICE`，GPLv3 全文见 `LICENSE`
 - 三个根：
   - **Jellyfin Music**：按专辑浏览，在线流式 + 分块缓存
   - **Jellyfin Folders**：按服务器物理目录（厂牌/专辑艺术家 → 专辑 → 曲目）

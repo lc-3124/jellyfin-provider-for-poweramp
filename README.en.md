@@ -49,10 +49,11 @@ The app publishes three roots:
   </tr>
 </table>
 
-## Colour styles
+## Colour & texture
 
-Four fixed palettes, switched from the ⓘ dialog with colour swatches; the choice applies instantly
-and is remembered:
+Appearance is split into two independent dimensions: four fixed colour palettes (Deep blue /
+Forest green / Sky blue / Meadow green) and three textures (Clean / Glass / Embossed). Both are
+switched from the ⓘ dialog and are remembered instantly:
 
 <table>
   <tr>
@@ -87,8 +88,8 @@ and is remembered:
   in a toast) sit on the right side of the card.
 - **Cache card** — tap to refresh, a refresh icon in the corner, favourites and partially cached
   tracks side by side.
-- **Languages and colours** — follows the system language, switchable to English / 中文 / 日本語 from
-  ⓘ, plus four colour palettes chosen with swatches.
+- **Languages, colours and textures** — follows the system language, switchable to English / 中文 /
+  日本語 from ⓘ, plus four colour palettes and three independent textures (Clean / Glass / Embossed).
 - **Credentials** — password and access token are encrypted with an AES/GCM key in Android Keystore.
 
 ## How it works

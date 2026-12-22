@@ -2,17 +2,33 @@
 
 package me.ishan.jellyfin_saf.ui.theme
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+
+val LocalAppPalette = staticCompositionLocalOf { AppPalette.LIGHT_BLUE }
+val LocalAppTexture = staticCompositionLocalOf { AppTexture.FLAT }
 
 @Composable
 fun JellyfinSaf(
-	style: AppStyle,
+	palette: AppPalette,
+	texture: AppTexture,
 	content: @Composable () -> Unit
 ) {
-	MaterialTheme(
-		colorScheme = style.colorScheme,
-		typography = Typography,
-		content = content
-	)
+	CompositionLocalProvider(
+		LocalAppPalette provides palette,
+		LocalAppTexture provides texture
+	) {
+		MaterialTheme(
+			colorScheme = palette.colorScheme,
+			typography = Typography
+		) {
+			AppBackdrop(modifier = Modifier.fillMaxSize()) {
+				content()
+			}
+		}
+	}
 }

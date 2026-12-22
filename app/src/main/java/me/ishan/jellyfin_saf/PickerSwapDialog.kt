@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +42,7 @@ import me.ishan.jellyfin_saf.shizuku.ShizukuStatus
 import me.ishan.jellyfin_saf.shizuku.SwapFailureKind
 import me.ishan.jellyfin_saf.shizuku.SwapResult
 import me.ishan.jellyfin_saf.shizuku.rememberShizukuStatus
+import me.ishan.jellyfin_saf.ui.theme.AppAlertDialog
 
 private const val POWERAMP_PACKAGE = "com.maxmpz.audioplayer"
 private const val SHIZUKU_DOWNLOAD_URL = "https://shizuku.rikka.app/download/"
@@ -139,7 +139,7 @@ fun PickerSwapDialog(t: UiStrings, onDismiss: () -> Unit) {
     val currentInspection = inspection
     if (showConfirm && currentInspection != null) {
         val names = currentInspection.oemPackages.joinToString(", ") { appLabel(context, it) }
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { if (!busy) showConfirm = false },
             title = { Text(t.pickerFixSwapConfirmTitle) },
             text = {
@@ -163,7 +163,7 @@ fun PickerSwapDialog(t: UiStrings, onDismiss: () -> Unit) {
         return
     }
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(t.pickerFixTitle) },
         text = {

@@ -3,7 +3,8 @@
 package me.ishan.jellyfin_saf
 
 import java.util.Locale
-import me.ishan.jellyfin_saf.ui.theme.AppStyle
+import me.ishan.jellyfin_saf.ui.theme.AppPalette
+import me.ishan.jellyfin_saf.ui.theme.AppTexture
 
 /** 界面上所有可见文案，中英日三份。 */
 data class UiStrings(
@@ -76,8 +77,10 @@ data class UiStrings(
 	val favouritesLabel: String,
 	val artwork: String,
 	val database: String,
-	val pageStyle: String,
-	val styleName: (AppStyle) -> String,
+	val paletteLabel: String,
+	val paletteName: (AppPalette) -> String,
+	val textureLabel: String,
+	val textureName: (AppTexture) -> String,
 	val exportDiag: String,
 	val exportFailed: String,
 	val partialLabel: String,
@@ -248,13 +251,21 @@ private val EN = UiStrings(
 	favouritesLabel = "Favourites",
 	artwork = "Artwork",
 	database = "Database",
-	pageStyle = "Page style",
-	styleName = { style ->
-		when (style) {
-			AppStyle.DARK_BLUE -> "Deep blue"
-			AppStyle.DARK_GREEN -> "Forest green"
-			AppStyle.LIGHT_BLUE -> "Sky blue"
-			AppStyle.LIGHT_GREEN -> "Meadow green"
+	paletteLabel = "Color palette",
+	paletteName = { palette ->
+		when (palette) {
+			AppPalette.DARK_BLUE -> "Deep blue"
+			AppPalette.DARK_GREEN -> "Forest green"
+			AppPalette.LIGHT_BLUE -> "Sky blue"
+			AppPalette.LIGHT_GREEN -> "Meadow green"
+		}
+	},
+	textureLabel = "Texture",
+	textureName = { texture ->
+		when (texture) {
+			AppTexture.FLAT -> "Clean"
+			AppTexture.GLASS -> "Glass"
+			AppTexture.EMBOSS -> "Embossed"
 		}
 	},
 	exportDiag = "Export diagnostics",
@@ -430,13 +441,21 @@ private val ZH = EN.copy(
 	favouritesLabel = "收藏",
 	artwork = "封面",
 	database = "数据库",
-	pageStyle = "页面风格",
-	styleName = { style ->
-		when (style) {
-			AppStyle.DARK_BLUE -> "深海蓝"
-			AppStyle.DARK_GREEN -> "森林绿"
-			AppStyle.LIGHT_BLUE -> "晴空蓝"
-			AppStyle.LIGHT_GREEN -> "青草绿"
+	paletteLabel = "配色",
+	paletteName = { palette ->
+		when (palette) {
+			AppPalette.DARK_BLUE -> "深海蓝"
+			AppPalette.DARK_GREEN -> "森林绿"
+			AppPalette.LIGHT_BLUE -> "晴空蓝"
+			AppPalette.LIGHT_GREEN -> "青草绿"
+		}
+	},
+	textureLabel = "质感",
+	textureName = { texture ->
+		when (texture) {
+			AppTexture.FLAT -> "纯净"
+			AppTexture.GLASS -> "玻璃"
+			AppTexture.EMBOSS -> "浮雕"
 		}
 	},
 	exportDiag = "导出诊断日志",
@@ -612,13 +631,21 @@ private val JA = EN.copy(
 	favouritesLabel = "お気に入り",
 	artwork = "アートワーク",
 	database = "データベース",
-	pageStyle = "ページスタイル",
-	styleName = { style ->
-		when (style) {
-			AppStyle.DARK_BLUE -> "ディープブルー"
-			AppStyle.DARK_GREEN -> "フォレストグリーン"
-			AppStyle.LIGHT_BLUE -> "スカイブルー"
-			AppStyle.LIGHT_GREEN -> "メドウグリーン"
+	paletteLabel = "配色",
+	paletteName = { palette ->
+		when (palette) {
+			AppPalette.DARK_BLUE -> "ディープブルー"
+			AppPalette.DARK_GREEN -> "フォレストグリーン"
+			AppPalette.LIGHT_BLUE -> "スカイブルー"
+			AppPalette.LIGHT_GREEN -> "メドウグリーン"
+		}
+	},
+	textureLabel = "質感",
+	textureName = { texture ->
+		when (texture) {
+			AppTexture.FLAT -> "クリーン"
+			AppTexture.GLASS -> "ガラス"
+			AppTexture.EMBOSS -> "エンボス"
 		}
 	},
 	exportDiag = "診断ログを書き出す",

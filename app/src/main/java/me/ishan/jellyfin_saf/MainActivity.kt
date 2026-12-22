@@ -41,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -97,8 +96,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.ishan.jellyfin_saf.db.AppDatabase
-import me.ishan.jellyfin_saf.ui.theme.AppStyle
+import me.ishan.jellyfin_saf.ui.theme.AppAlertDialog
+import me.ishan.jellyfin_saf.ui.theme.AppPalette
+import me.ishan.jellyfin_saf.ui.theme.AppTexture
+import me.ishan.jellyfin_saf.ui.theme.AppTexturePreview
+import me.ishan.jellyfin_saf.ui.theme.AppearanceKeys
 import me.ishan.jellyfin_saf.ui.theme.JellyfinSaf
+import me.ishan.jellyfin_saf.ui.theme.appCardSurface
+import me.ishan.jellyfin_saf.ui.theme.appStatusSurface
+import me.ishan.jellyfin_saf.ui.theme.appSurfaceShadow
+import me.ishan.jellyfin_saf.ui.theme.resolvePalette
+import me.ishan.jellyfin_saf.ui.theme.resolveTexture
 
 class MainActivity : ComponentActivity() {
 	override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,14 +122,26 @@ class MainActivity : ComponentActivity() {
 		setContent {
 			val uiPrefs = remember { getSharedPreferences("ui", Context.MODE_PRIVATE) }
 			val systemDark = isSystemInDarkTheme()
-			var style by remember {
+			var palette by remember {
 				mutableStateOf(
-					AppStyle.fromId(uiPrefs.getString("style", null))
-						?: if (systemDark) AppStyle.DARK_BLUE else AppStyle.LIGHT_BLUE
+					resolvePalette(
+						storedPalette = uiPrefs.getString(AppearanceKeys.PALETTE, null),
+						legacyStyle = uiPrefs.getString(AppearanceKeys.LEGACY_STYLE, null),
+						systemDark = systemDark
+					)
 				)
 			}
-			JellyfinSaf(style = style) {
-				Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+			var texture by remember {
+				mutableStateOf(
+					resolveTexture(uiPrefs.getString(AppearanceKeys.TEXTURE, null))
+				)
+			}
+			JellyfinSaf(palette = palette, texture = texture) {
+				Scaffold(
+					modifier = Modifier.fillMaxSize(),
+					containerColor = Color.Transparent,
+					contentColor = MaterialTheme.colorScheme.onBackground
+				) { innerPadding ->
 					Box(
 						modifier = Modifier
 							.fillMaxSize()
@@ -132,10 +152,21 @@ class MainActivity : ComponentActivity() {
 							modifier = Modifier
 								.widthIn(max = 560.dp)
 								.fillMaxWidth(),
-							style = style,
-							onStyleChange = { selected ->
-								style = selected
-								uiPrefs.edit().putString("style", selected.id).apply()
+							palette = palette,
+							texture = texture,
+							onPaletteChange = { selected ->
+								palette = selected
+								// 写新键，同时保留旧 style 键兼容回退/降级
+								uiPrefs.edit()
+									.putString(AppearanceKeys.PALETTE, selected.id)
+									.putString(AppearanceKeys.LEGACY_STYLE, selected.id)
+									.apply()
+							},
+							onTextureChange = { selected ->
+								texture = selected
+								uiPrefs.edit()
+									.putString(AppearanceKeys.TEXTURE, selected.id)
+									.apply()
 							}
 						)
 					}
@@ -149,8 +180,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun JellyfinSettings(
 	modifier: Modifier = Modifier,
-	style: AppStyle = AppStyle.LIGHT_BLUE,
-	onStyleChange: (AppStyle) -> Unit = {}
+	palette: AppPalette = AppPalette.LIGHT_BLUE,
+	texture: AppTexture = AppTexture.FLAT,
+	onPaletteChange: (AppPalette) -> Unit = {},
+	onTextureChange: (AppTexture) -> Unit = {}
 ) {
 	val context = LocalContext.current
 	val manager = remember { JellyfinClientManager(context) }
@@ -408,14 +441,16 @@ fun JellyfinSettings(
 		
 		if (isAuthenticated) {
 			Card(
-				modifier = Modifier.fillMaxWidth(),
+				modifier = Modifier
+					.fillMaxWidth()
+					.appSurfaceShadow(cornerRadius = 24.dp),
 				shape = RoundedCornerShape(24.dp),
 				colors = CardDefaults.cardColors(containerColor = Color.Transparent)
 			) {
 				Column(
 					modifier = Modifier
 						.fillMaxWidth()
-						.background(Brush.linearGradient(style.gradient))
+						.background(Brush.linearGradient(palette.gradient))
 						.background(
 							Brush.verticalGradient(
 								listOf(
@@ -424,6 +459,7 @@ fun JellyfinSettings(
 								)
 							)
 						)
+						.appStatusSurface(cornerRadius = 24.dp)
 						.padding(horizontal = 18.dp, vertical = 16.dp)
 				) {
 					Row(verticalAlignment = Alignment.Top) {
@@ -821,7 +857,7 @@ fun JellyfinSettings(
 	}
 	
 	if (showScanDialog) {
-		AlertDialog(
+		AppAlertDialog(
 			onDismissRequest = { showScanDialog = false },
 			title = { Text(t.scanLibrary) },
 			text = {
@@ -854,7 +890,7 @@ fun JellyfinSettings(
 	}
 	
 	if (showSyncDialog) {
-		AlertDialog(
+		AppAlertDialog(
 			onDismissRequest = { showSyncDialog = false },
 			title = { Text(t.syncLikes) },
 			text = {
@@ -887,7 +923,7 @@ fun JellyfinSettings(
 	}
 	
 	if (showDeleteDialog) {
-		AlertDialog(
+		AppAlertDialog(
 			onDismissRequest = { showDeleteDialog = false },
 			title = { Text(t.delete) },
 			text = {
@@ -1044,7 +1080,7 @@ fun JellyfinSettings(
 			AudioQuality.MEDIUM -> t.quality128k
 			AudioQuality.LOW -> t.quality64k
 		}
-		AlertDialog(
+		AppAlertDialog(
 			onDismissRequest = {
 				if (!isDeletingQuality) pendingQualityDelete = null
 			},
@@ -1116,8 +1152,10 @@ fun JellyfinSettings(
 		AppInfoDialog(
 			t = t,
 			language = language,
-			style = style,
-			onStyleChange = onStyleChange,
+			palette = palette,
+			texture = texture,
+			onPaletteChange = onPaletteChange,
+			onTextureChange = onTextureChange,
 			onLanguageChange = { selected ->
 				language = selected
 				uiPrefs.edit().putString("language", selected.id).apply()
@@ -1133,7 +1171,7 @@ fun JellyfinSettings(
 	// 推送确认框：只有点了“推送”并算完计划后才出现
 	val plan = pendingPush
 	if (plan != null) {
-		AlertDialog(
+		AppAlertDialog(
 			onDismissRequest = { pendingPush = null },
 			title = { Text(t.pushConfirmTitle) },
 			text = {
@@ -1162,7 +1200,7 @@ fun JellyfinSettings(
 	}
 	
 	if (showResetConfirm) {
-		AlertDialog(
+		AppAlertDialog(
 			onDismissRequest = { showResetConfirm = false },
 			title = { Text(t.resetTitle) },
 			text = {
@@ -1254,12 +1292,15 @@ private fun EntryCard(
 ) {
 	val contentAlpha = if (enabled || busy) 1f else 0.45f
 	Card(
-		modifier = Modifier.fillMaxWidth(),
+		modifier = Modifier
+			.fillMaxWidth()
+			.appCardSurface(cornerRadius = 16.dp),
 		shape = RoundedCornerShape(16.dp),
-		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
 		colors = CardDefaults.cardColors(
-			containerColor = MaterialTheme.colorScheme.surfaceVariant
-		)
+			containerColor = Color.Transparent,
+			contentColor = MaterialTheme.colorScheme.onSurface
+		),
+		elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
 	) {
 		Column(modifier = Modifier.animateContentSize()) {
 			Row(
@@ -1512,16 +1553,18 @@ private fun CacheStatsTable(
 	Card(
 		modifier = Modifier
 			.fillMaxWidth()
+			.appCardSurface(cornerRadius = 16.dp)
 			.clickable(
 				onClickLabel = t.refreshStats,
 				role = Role.Button,
 				onClick = onRefresh
 			),
 		shape = RoundedCornerShape(16.dp),
-		border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
 		colors = CardDefaults.cardColors(
-			containerColor = MaterialTheme.colorScheme.surfaceVariant
-		)
+			containerColor = Color.Transparent,
+			contentColor = MaterialTheme.colorScheme.onSurface
+		),
+		elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
 	) {
 		Column {
 			Row(
@@ -1635,14 +1678,14 @@ private fun CacheStatsTable(
 }
 
 @Composable
-private fun StyleSwatch(
-	style: AppStyle,
+private fun PaletteSwatch(
+	palette: AppPalette,
 	selected: Boolean,
 	label: String,
 	onClick: () -> Unit
 ) {
 	val shape = RoundedCornerShape(12.dp)
-	val scheme = style.colorScheme
+	val scheme = palette.colorScheme
 	Box(
 		modifier = Modifier
 			.size(48.dp)
@@ -1679,8 +1722,10 @@ private fun StyleSwatch(
 private fun AppInfoDialog(
 	t: UiStrings,
 	language: AppLanguage,
-	style: AppStyle,
-	onStyleChange: (AppStyle) -> Unit,
+	palette: AppPalette,
+	texture: AppTexture,
+	onPaletteChange: (AppPalette) -> Unit,
+	onTextureChange: (AppTexture) -> Unit,
 	onLanguageChange: (AppLanguage) -> Unit,
 	onOpenPickerFix: () -> Unit,
 	onDismiss: () -> Unit
@@ -1688,8 +1733,7 @@ private fun AppInfoDialog(
 	val uriHandler = LocalUriHandler.current
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
-	val authorCardShape = RoundedCornerShape(16.dp)
-	AlertDialog(
+	AppAlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text(t.about) },
 		text = {
@@ -1770,20 +1814,64 @@ private fun AppInfoDialog(
 					}
 				}
 				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
-				Text(t.pageStyle, style = MaterialTheme.typography.titleSmall)
+				Text(t.paletteLabel, style = MaterialTheme.typography.titleSmall)
 				Row(
 					modifier = Modifier
 						.fillMaxWidth()
 						.padding(top = 10.dp, bottom = 4.dp),
 					horizontalArrangement = Arrangement.spacedBy(12.dp)
 				) {
-					AppStyle.entries.forEach { option ->
-						StyleSwatch(
-							style = option,
-							selected = option == style,
-							label = t.styleName(option),
-							onClick = { onStyleChange(option) }
+					AppPalette.entries.forEach { option ->
+						PaletteSwatch(
+							palette = option,
+							selected = option == palette,
+							label = t.paletteName(option),
+							onClick = { onPaletteChange(option) }
 						)
+					}
+				}
+				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
+				Text(t.textureLabel, style = MaterialTheme.typography.titleSmall)
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.padding(top = 10.dp, bottom = 4.dp),
+					horizontalArrangement = Arrangement.spacedBy(8.dp)
+				) {
+					AppTexture.entries.forEach { option ->
+						val label = t.textureName(option)
+						val selected = option == texture
+						Column(
+							modifier = Modifier
+								.weight(1f)
+								.clip(RoundedCornerShape(12.dp))
+								.semantics { contentDescription = label }
+								.selectable(
+									selected = selected,
+									role = Role.RadioButton,
+									onClick = { onTextureChange(option) }
+								)
+								.padding(horizontal = 2.dp, vertical = 4.dp),
+							horizontalAlignment = Alignment.CenterHorizontally
+						) {
+							AppTexturePreview(
+								palette = palette,
+								texture = option,
+								selected = selected,
+								modifier = Modifier
+									.fillMaxWidth()
+									.height(48.dp)
+							)
+							Text(
+								text = label,
+								style = MaterialTheme.typography.labelMedium,
+								fontWeight = if (selected) FontWeight.SemiBold
+								else FontWeight.Medium,
+								color = if (selected) MaterialTheme.colorScheme.primary
+								else MaterialTheme.colorScheme.onSurfaceVariant,
+								modifier = Modifier.padding(top = 6.dp)
+							)
+						}
 					}
 				}
 				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
@@ -1840,8 +1928,7 @@ private fun AppInfoDialog(
 				Column(
 					modifier = Modifier
 						.fillMaxWidth()
-						.clip(authorCardShape)
-						.background(MaterialTheme.colorScheme.primaryContainer)
+						.appCardSurface(cornerRadius = 16.dp, accent = true)
 						.clickable(
 							onClickLabel = t.openGithub,
 							role = Role.Button
@@ -1853,7 +1940,7 @@ private fun AppInfoDialog(
 					Text(
 						text = t.aboutAuthor,
 						style = MaterialTheme.typography.labelMedium,
-						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
 					)
 					Row(
 						modifier = Modifier
@@ -1871,13 +1958,13 @@ private fun AppInfoDialog(
 						Text(
 							text = "↗",
 							style = MaterialTheme.typography.titleMedium,
-							color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+							color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f)
 						)
 					}
 					Text(
 						text = "github.com/lc-3124",
 						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
 						modifier = Modifier.padding(top = 2.dp)
 					)
 				}

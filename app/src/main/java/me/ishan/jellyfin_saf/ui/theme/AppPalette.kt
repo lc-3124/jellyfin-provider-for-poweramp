@@ -8,24 +8,32 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 四套固定的页面风格。按钮只用拼色图标展示，所以不带宽窄/文案。
- * 渐变两端给得比纯色板更“冲”一点，卡片上的渐变才明显。
+ * 四套固定配色（页面「配色」维度）。只负责颜色与明暗，不再绑定表面质感。
+ * 渐变两端给得比纯色板更“冲”一点，连接卡片上的渐变才明显。
  */
-enum class AppStyle(val id: String, val gradient: List<Color>) {
+enum class AppPalette(
+	val id: String,
+	val isDark: Boolean,
+	val gradient: List<Color>
+) {
 	DARK_BLUE(
 		id = "dark_blue",
+		isDark = true,
 		gradient = listOf(Color(0xFF005E8F), Color(0xFF8B2FC9))
 	),
 	DARK_GREEN(
 		id = "dark_green",
+		isDark = true,
 		gradient = listOf(Color(0xFF0B6B3A), Color(0xFFD97706))
 	),
 	LIGHT_BLUE(
 		id = "light_blue",
+		isDark = false,
 		gradient = listOf(Color(0xFF0667A8), Color(0xFFA33FC4))
 	),
 	LIGHT_GREEN(
 		id = "light_green",
+		isDark = false,
 		gradient = listOf(Color(0xFF1F7A46), Color(0xFFE08A1E))
 	);
 	
@@ -38,7 +46,7 @@ enum class AppStyle(val id: String, val gradient: List<Color>) {
 		}
 	
 	companion object {
-		fun fromId(id: String?): AppStyle? = entries.firstOrNull { it.id == id }
+		fun fromId(id: String?): AppPalette? = entries.firstOrNull { it.id == id }
 	}
 }
 

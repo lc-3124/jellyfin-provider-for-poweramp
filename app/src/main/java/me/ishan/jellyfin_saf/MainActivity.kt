@@ -186,6 +186,8 @@ fun JellyfinSettings(
 	var quality by remember { mutableStateOf(manager.getQuality()) }
 	var showDeleteDialog by remember { mutableStateOf(false) }
 	var showResetConfirm by remember { mutableStateOf(false) }
+	var pendingQualityDelete by remember { mutableStateOf<AudioQuality?>(null) }
+	var isDeletingQuality by remember { mutableStateOf(false) }
 	var isScanning by remember { mutableStateOf(false) }
 	var scanProgress by remember { mutableStateOf("") }
 	var statsState by remember {
@@ -809,7 +811,7 @@ fun JellyfinSettings(
 		// 破坏性操作：点开弹窗
 		EntryCard(
 			title = t.delete,
-			enabled = !isEvicting,
+			enabled = !isEvicting && !isDeletingQuality,
 			busy = false,
 			progress = "",
 			danger = true,
@@ -888,7 +890,7 @@ fun JellyfinSettings(
 			onDismissRequest = { showDeleteDialog = false },
 			title = { Text(t.delete) },
 			text = {
-				Column {
+				Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
 					MenuOption(
 						title = t.trim,
 						subtitle = t.trimDesc,
@@ -927,6 +929,57 @@ fun JellyfinSettings(
 							}
 						}
 					)
+					HorizontalDivider()
+					Column(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(top = 10.dp, bottom = 4.dp)
+					) {
+						Text(
+							text = t.deleteByQuality,
+							style = MaterialTheme.typography.bodyLarge,
+							color = MaterialTheme.colorScheme.onSurface
+						)
+						Text(
+							text = t.deleteQualityDesc,
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.padding(top = 2.dp)
+						)
+						Row(
+							modifier = Modifier
+								.fillMaxWidth()
+								.padding(top = 8.dp),
+							horizontalArrangement = Arrangement.spacedBy(8.dp)
+						) {
+							listOf(
+								AudioQuality.LOSSLESS to t.lossless,
+								AudioQuality.MEDIUM to t.quality128k,
+								AudioQuality.LOW to t.quality64k
+							).forEach { (option, label) ->
+								OutlinedButton(
+									onClick = {
+										showDeleteDialog = false
+										pendingQualityDelete = option
+									},
+									enabled = !isDeletingQuality,
+									modifier = Modifier.weight(1f),
+									contentPadding = PaddingValues(
+										horizontal = 4.dp, vertical = 6.dp
+									),
+									colors = ButtonDefaults.outlinedButtonColors(
+										contentColor = MaterialTheme.colorScheme.error
+									)
+								) {
+									Text(
+										text = label,
+										maxLines = 1,
+										style = MaterialTheme.typography.labelLarge
+									)
+								}
+							}
+						}
+					}
 					HorizontalDivider()
 					MenuOption(
 						title = t.allTracks,
@@ -979,6 +1032,74 @@ fun JellyfinSettings(
 			},
 			confirmButton = {
 				TextButton(onClick = { showDeleteDialog = false }) { Text(t.close) }
+			}
+		)
+	}
+	
+	val qualityPendingDelete = pendingQualityDelete
+	if (qualityPendingDelete != null) {
+		val qualityLabel = when (qualityPendingDelete) {
+			AudioQuality.LOSSLESS -> t.lossless
+			AudioQuality.MEDIUM -> t.quality128k
+			AudioQuality.LOW -> t.quality64k
+		}
+		AlertDialog(
+			onDismissRequest = {
+				if (!isDeletingQuality) pendingQualityDelete = null
+			},
+			title = { Text(t.deleteQualityConfirmTitle(qualityLabel)) },
+			text = { Text(t.deleteQualityConfirmBody(qualityLabel)) },
+			confirmButton = {
+				TextButton(
+					enabled = !isDeletingQuality,
+					onClick = {
+						if (isDeletingQuality) return@TextButton
+						val quality = qualityPendingDelete
+						isDeletingQuality = true
+						pendingQualityDelete = null
+						scope.launch(Dispatchers.IO) {
+							var result: TrackPlaybackManager.QualityDeleteResult? = null
+							var breakdown: TrackPlaybackManager.CacheSizeBreakdown? = null
+							try {
+								result = playbackManager.deleteTracksByQuality(
+									quality = quality,
+									excludeFavourites = true
+								)
+								breakdown = playbackManager.getCacheSizeBreakdown()
+							} catch (e: Exception) {
+								Log.e("JellyfinSettings", "Quality delete failed", e)
+							}
+							val deleteResult = result
+							val updatedBreakdown = breakdown
+							withContext(Dispatchers.Main) {
+								if (updatedBreakdown != null) {
+									cacheBreakdown = updatedBreakdown
+								}
+								isDeletingQuality = false
+								if (deleteResult != null) {
+									Toast.makeText(
+										context,
+										t.qualityDeleted(
+											qualityLabel,
+											deleteResult.deletedFiles,
+											formatFreedBytes(deleteResult.freedBytes),
+											deleteResult.skippedTotal
+										),
+										Toast.LENGTH_LONG
+									).show()
+								}
+							}
+						}
+					}
+				) {
+					Text(t.delete, color = MaterialTheme.colorScheme.error)
+				}
+			},
+			dismissButton = {
+				TextButton(
+					enabled = !isDeletingQuality,
+					onClick = { pendingQualityDelete = null }
+				) { Text(t.cancel) }
 			}
 		)
 	}
@@ -1212,6 +1333,19 @@ private fun MenuOption(
 
 private fun formatMb(bytes: Long): String =
 	String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+
+/** 删除结果反馈用的紧凑字节格式，避免几 MB 显示成 0.00 GiB。 */
+private fun formatFreedBytes(bytes: Long): String {
+	val kib = 1024.0
+	val mib = kib * 1024.0
+	val gib = mib * 1024.0
+	return when {
+		bytes >= gib.toLong() -> String.format("%.2f GiB", bytes / gib)
+		bytes >= mib.toLong() -> String.format("%.1f MiB", bytes / mib)
+		bytes >= kib.toLong() -> String.format("%.1f KiB", bytes / kib)
+		else -> "$bytes B"
+	}
+}
 
 
 @Composable

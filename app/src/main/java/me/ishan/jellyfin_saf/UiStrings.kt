@@ -127,7 +127,14 @@ data class UiStrings(
 	val statsErrorNetwork: String,
 	val statsErrorAuth: String,
 	val statsErrorServer: String,
-	val statsErrorUnknown: String
+	val statsErrorUnknown: String,
+	val deleteByQuality: String,
+	val deleteQualityDesc: String,
+	val quality128k: String,
+	val quality64k: String,
+	val deleteQualityConfirmTitle: (String) -> String,
+	val deleteQualityConfirmBody: (String) -> String,
+	val qualityDeleted: (String, Int, String, Int) -> String
 )
 
 private val EN = UiStrings(
@@ -258,7 +265,17 @@ private val EN = UiStrings(
 	statsErrorNetwork = "network unavailable",
 	statsErrorAuth = "login expired, please log in again",
 	statsErrorServer = "server error",
-	statsErrorUnknown = "unknown error"
+	statsErrorUnknown = "unknown error",
+	deleteByQuality = "Delete by quality",
+	deleteQualityDesc = "Removes cached audio of that quality; favourites, metadata and currently playing tracks are kept.",
+	quality128k = "128k",
+	quality64k = "64k",
+	deleteQualityConfirmTitle = { quality -> "Delete $quality cache?" },
+	deleteQualityConfirmBody = { quality -> "Delete all cached $quality audio? Favourites, metadata, artwork and currently playing tracks are kept. This cannot be undone." },
+	qualityDeleted = { quality, count, size, skipped ->
+		"$quality cache: $count removed, $size freed" +
+			if (skipped > 0) " · $skipped skipped (favourites/playing)" else ""
+	}
 )
 
 private val ZH = EN.copy(
@@ -389,7 +406,17 @@ private val ZH = EN.copy(
 	statsErrorNetwork = "网络不可用",
 	statsErrorAuth = "登录已过期，请重新登录",
 	statsErrorServer = "服务器错误",
-	statsErrorUnknown = "未知错误"
+	statsErrorUnknown = "未知错误",
+	deleteByQuality = "按音质删除",
+	deleteQualityDesc = "仅删除对应音质的缓存音频；保留收藏、元数据与正在播放的曲目。",
+	quality128k = "128k",
+	quality64k = "64k",
+	deleteQualityConfirmTitle = { quality -> "删除 $quality 缓存？" },
+	deleteQualityConfirmBody = { quality -> "将删除所有 $quality 缓存音频；保留收藏、元数据、封面与正在播放的曲目。此操作不可撤销。" },
+	qualityDeleted = { quality, count, size, skipped ->
+		"$quality 缓存：已删除 $count 首，释放 $size" +
+			if (skipped > 0) " · 跳过 $skipped 首（收藏/播放中）" else ""
+	}
 )
 
 private val JA = EN.copy(
@@ -520,7 +547,17 @@ private val JA = EN.copy(
 	statsErrorNetwork = "ネットワークに接続できません",
 	statsErrorAuth = "ログインの有効期限が切れました。再ログインしてください",
 	statsErrorServer = "サーバーエラー",
-	statsErrorUnknown = "不明なエラー"
+	statsErrorUnknown = "不明なエラー",
+	deleteByQuality = "音質別に削除",
+	deleteQualityDesc = "該当音質のキャッシュ音声のみ削除します。お気に入り、メタデータ、再生中の曲は保持されます。",
+	quality128k = "128k",
+	quality64k = "64k",
+	deleteQualityConfirmTitle = { quality -> "$quality キャッシュを削除しますか？" },
+	deleteQualityConfirmBody = { quality -> "$quality のキャッシュ音声をすべて削除します。お気に入り、メタデータ、アートワーク、再生中の曲は保持されます。元に戻せません。" },
+	qualityDeleted = { quality, count, size, skipped ->
+		"$quality キャッシュ：$count 曲削除、$size 解放" +
+			if (skipped > 0) " · $skipped 曲をスキップ（お気に入り/再生中）" else ""
+	}
 )
 
 enum class AppLanguage(val id: String) {

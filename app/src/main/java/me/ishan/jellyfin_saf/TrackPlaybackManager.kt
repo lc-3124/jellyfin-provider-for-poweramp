@@ -348,6 +348,17 @@ class TrackPlaybackManager(
 	private val activeTracks = ConcurrentHashMap<UUID, SharedTrackState>()
 	private val downloadMutexes = ConcurrentHashMap<UUID, Mutex>()
 	private val transcodeStreams = ConcurrentHashMap<UUID, TranscodeStream>()
+	private val downloadingTracks: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+	// 分片锁：只在打开流/开始转码/下载登记/删除的关键段短暂持有，不跨网络 I/O。
+	private val cacheLocks = Array(64) { Any() }
+	
+	private fun cacheLock(trackId: UUID): Any =
+		cacheLocks[(trackId.hashCode() and Int.MAX_VALUE) % cacheLocks.size]
+	
+	private fun isTrackInUseLocked(trackId: UUID): Boolean =
+		activeTracks.containsKey(trackId) ||
+			transcodeStreams.containsKey(trackId) ||
+			downloadingTracks.contains(trackId)
 	
 	fun setMaxCacheSizeMB(sizeMB: Long) {
 		maxCacheSizeMB = sizeMB
@@ -401,42 +412,46 @@ class TrackPlaybackManager(
 	fun openTrackForStreaming(
 		trackId: UUID, sizeBytes: Long, durationMs: Long, jellyfinClient: JellyfinClientManager
 	): TrackStream {
-		val previousQuality = findCacheFile(trackId)?.quality
-		val previousState = db.trackDao().getTrackStateById(trackId)
-		// 之前缓存的是别的档位（或大小对不上），位图不能复用，重建一条 PARTIAL
-		if (previousState != null &&
-			(previousState.sizeBytes != sizeBytes ||
-				(previousQuality != null && previousQuality != AudioQuality.LOSSLESS))
-		) {
-			db.trackDao().deleteTrackStateById(trackId)
+		// 数据库被清空时补齐元数据可能走网络，必须在锁外完成。
+		if (db.trackDao().getTrackById(trackId) == null) {
+			runBlocking { jellyfinClient.getTrackMetadata(trackId) }
 		}
 		
-		val cacheFile = File(tracksDir, "$trackId.cache")
-		val channel = FileChannel.open(
-			cacheFile.toPath(),
-			StandardOpenOption.READ,
-			StandardOpenOption.WRITE,
-			StandardOpenOption.CREATE,
-			StandardOpenOption.SPARSE
-		).also { channel ->
-			if (sizeBytes > 0) {
-				val buffer = ByteBuffer.wrap(byteArrayOf(0))
-				channel.write(buffer, sizeBytes - 1)
+		val lock = cacheLock(trackId)
+		val (channel, sharedState) = synchronized(lock) {
+			val previousQuality = findCacheFile(trackId)?.quality
+			val previousState = db.trackDao().getTrackStateById(trackId)
+			// 之前缓存的是别的档位（或大小对不上），位图不能复用，重建一条 PARTIAL
+			if (previousState != null &&
+				(previousState.sizeBytes != sizeBytes ||
+					(previousQuality != null && previousQuality != AudioQuality.LOSSLESS))
+			) {
+				db.trackDao().deleteTrackStateById(trackId)
 			}
-			// 记录访问时间，供缓存淘汰使用
-			cacheFile.setLastModified(System.currentTimeMillis())
-		}
-		val sharedState = activeTracks.compute(trackId) { _, existingState ->
-			if (existingState != null) {
+			
+			val cacheFile = File(tracksDir, "$trackId.cache")
+			val openedChannel = FileChannel.open(
+				cacheFile.toPath(),
+				StandardOpenOption.READ,
+				StandardOpenOption.WRITE,
+				StandardOpenOption.CREATE,
+				StandardOpenOption.SPARSE
+			).also { channel ->
+				if (sizeBytes > 0) {
+					val buffer = ByteBuffer.wrap(byteArrayOf(0))
+					channel.write(buffer, sizeBytes - 1)
+				}
+				// 记录访问时间，供缓存淘汰使用
+				cacheFile.setLastModified(System.currentTimeMillis())
+			}
+			
+			val existingState = activeTracks[trackId]
+			val state = if (existingState != null) {
 				existingState.addReader()
 				existingState
 			} else {
 				var entry = db.trackDao().getTrackStateById(trackId)
 				if (entry == null) {
-					// The database might have been cleared while poweramp still has the URI. 
-					// We MUST ensure the parent TrackEntity exists before inserting TrackStateEntity due to ForeignKey constraints.
-					runBlocking { jellyfinClient.getTrackMetadata(trackId) }
-					
 					entry = TrackStateEntity(
 						id = trackId,
 						sizeBytes = sizeBytes,
@@ -446,9 +461,12 @@ class TrackPlaybackManager(
 					)
 					db.trackDao().insertTrackState(entry)
 				}
-				SharedTrackState(entry).apply { addReader() }
+				SharedTrackState(entry).apply { addReader() }.also { created ->
+					activeTracks[trackId] = created
+				}
 			}
-		}!!
+			openedChannel to state
+		}
 		
 		val stream = TrackStream(
 			trackId, sharedState, channel, db, jellyfinClient,
@@ -529,77 +547,85 @@ class TrackPlaybackManager(
 		if (quality == AudioQuality.LOSSLESS) return null
 		val totalSize = estimateTranscodedSize(durationMs, quality) ?: return null
 		
-		transcodeStreams[trackId]?.let { existing ->
-			if (!existing.isClosed()) return existing
-		}
-		
 		val target = cacheFile(trackId, quality)
 		val tmp = File(target.parentFile, target.name + ".part")
-		tmp.delete()
-		val writer = try {
-			FileChannel.open(
-				tmp.toPath(),
-				StandardOpenOption.WRITE,
-				StandardOpenOption.CREATE,
-				StandardOpenOption.TRUNCATE_EXISTING
-			)
-		} catch (e: Exception) {
-			Log.w(TAG, "[$trackId] Cannot create transcode temp file", e)
-			return null
+		var writer: FileChannel? = null
+		var stream: TranscodeStream? = null
+		synchronized(cacheLock(trackId)) {
+			transcodeStreams[trackId]?.let { existing ->
+				if (!existing.isClosed()) return existing
+			}
+			tmp.delete()
+			writer = try {
+				FileChannel.open(
+					tmp.toPath(),
+					StandardOpenOption.WRITE,
+					StandardOpenOption.CREATE,
+					StandardOpenOption.TRUNCATE_EXISTING
+				)
+			} catch (e: Exception) {
+				Log.w(TAG, "[$trackId] Cannot create transcode temp file", e)
+				return null
+			}
+			val createdStream = TranscodeStream(trackId, tmp, totalSize)
+			stream = createdStream
+			transcodeStreams[trackId] = createdStream
 		}
-		
-		val stream = TranscodeStream(trackId, tmp, totalSize)
-		transcodeStreams[trackId] = stream
+		val activeWriter = writer ?: return null
+		val activeStream = stream ?: return null
 		
 		scope.launch(Dispatchers.IO) {
-			val ok = client.downloadTrack(
-				trackId = trackId,
-				outputFile = writer,
-				byteOffset = 0L,
-				byteLength = null,
-				quality = quality,
-				expectedBytes = totalSize,
-				onProgress = { position -> stream.onProgress(position) }
-			)
 			try {
-				writer.close()
-			} catch (_: Exception) {
-			}
-			
-			val size = if (tmp.exists()) tmp.length() else 0L
-			if (ok && size > 0L) {
-				target.delete()
-				if (tmp.renameTo(target)) {
-					val totalChunks =
-						((size + TrackStateEntity.CHUNK_SIZE - 1) / TrackStateEntity.CHUNK_SIZE).toInt()
-					db.trackDao().insertTrackState(
-						TrackStateEntity(
-							id = trackId,
-							state = ContentState.COMPLETE,
-							chunks = BitSet().apply { set(0, totalChunks) },
-							sizeBytes = size,
-							durationMs = durationMs
+				val ok = client.downloadTrack(
+					trackId = trackId,
+					outputFile = activeWriter,
+					byteOffset = 0L,
+					byteLength = null,
+					quality = quality,
+					expectedBytes = totalSize,
+					onProgress = { position -> activeStream.onProgress(position) }
+				)
+				try {
+					activeWriter.close()
+				} catch (_: Exception) {
+				}
+				
+				val size = if (tmp.exists()) tmp.length() else 0L
+				if (ok && size > 0L) {
+					target.delete()
+					if (tmp.renameTo(target)) {
+						val totalChunks =
+							((size + TrackStateEntity.CHUNK_SIZE - 1) / TrackStateEntity.CHUNK_SIZE).toInt()
+						db.trackDao().insertTrackState(
+							TrackStateEntity(
+								id = trackId,
+								state = ContentState.COMPLETE,
+								chunks = BitSet().apply { set(0, totalChunks) },
+								sizeBytes = size,
+								durationMs = durationMs
+							)
 						)
-					)
-					target.setLastModified(System.currentTimeMillis())
-					AudioQuality.entries.filter { it != quality }
-						.forEach { cacheFile(trackId, it).delete() }
-					prefetchAlbumArt(trackId, client)
-					scheduleEviction()
-					Log.i(TAG, "[$trackId] Transcoded $quality cached ($size bytes)")
-					stream.onFinished(true)
+						target.setLastModified(System.currentTimeMillis())
+						AudioQuality.entries.filter { it != quality }
+							.forEach { cacheFile(trackId, it).delete() }
+						prefetchAlbumArt(trackId, client)
+						scheduleEviction()
+						Log.i(TAG, "[$trackId] Transcoded $quality cached ($size bytes)")
+						activeStream.onFinished(true)
+					} else {
+						tmp.delete()
+						activeStream.onFinished(false)
+					}
 				} else {
 					tmp.delete()
-					stream.onFinished(false)
+					activeStream.onFinished(false)
 				}
-			} else {
-				tmp.delete()
-				stream.onFinished(false)
+			} finally {
+				transcodeStreams.remove(trackId, activeStream)
 			}
-			transcodeStreams.remove(trackId, stream)
 		}
 		
-		return stream
+		return activeStream
 	}
 	
 	/** 完整下载一首歌（任意档位）到缓存，成功则原子替换同曲目的其它档位。 */
@@ -609,58 +635,68 @@ class TrackPlaybackManager(
 		durationMs: Long,
 		client: JellyfinClientManager
 	): Boolean = withContext(Dispatchers.IO) {
-		val target = cacheFile(trackId, quality)
-		val tmp = File(target.parentFile, target.name + ".tmp")
-		tmp.delete()
-		
-		val ok = try {
-			FileChannel.open(
-				tmp.toPath(),
-				StandardOpenOption.WRITE,
-				StandardOpenOption.CREATE,
-				StandardOpenOption.TRUNCATE_EXISTING
-			).use { channel ->
-				client.downloadTrack(
-					trackId = trackId,
-					outputFile = channel,
-					byteOffset = 0L,
-					byteLength = null,
-					quality = quality
-				)
+		val lock = cacheLock(trackId)
+		val registered = synchronized(lock) { downloadingTracks.add(trackId) }
+		if (!registered) {
+			Log.w(TAG, "[$trackId] Download ($quality) already in progress, skipping")
+			return@withContext false
+		}
+		try {
+			val target = cacheFile(trackId, quality)
+			val tmp = File(target.parentFile, target.name + ".tmp")
+			tmp.delete()
+			
+			val ok = try {
+				FileChannel.open(
+					tmp.toPath(),
+					StandardOpenOption.WRITE,
+					StandardOpenOption.CREATE,
+					StandardOpenOption.TRUNCATE_EXISTING
+				).use { channel ->
+					client.downloadTrack(
+						trackId = trackId,
+						outputFile = channel,
+						byteOffset = 0L,
+						byteLength = null,
+						quality = quality
+					)
+				}
+			} catch (e: Exception) {
+				Log.w(TAG, "[$trackId] Download ($quality) failed: ${e.message}")
+				false
 			}
-		} catch (e: Exception) {
-			Log.w(TAG, "[$trackId] Download ($quality) failed: ${e.message}")
-			false
-		}
-		
-		if (!ok || !tmp.exists() || tmp.length() <= 0L) {
-			tmp.delete()
-			return@withContext false
-		}
-		
-		val size = tmp.length()
-		target.delete()
-		if (!tmp.renameTo(target)) {
-			tmp.delete()
-			return@withContext false
-		}
-		
-		val totalChunks =
-			((size + TrackStateEntity.CHUNK_SIZE - 1) / TrackStateEntity.CHUNK_SIZE).toInt()
-		db.trackDao().insertTrackState(
-			TrackStateEntity(
-				id = trackId,
-				state = ContentState.COMPLETE,
-				chunks = BitSet().apply { set(0, totalChunks) },
-				sizeBytes = size,
-				durationMs = durationMs
+			
+			if (!ok || !tmp.exists() || tmp.length() <= 0L) {
+				tmp.delete()
+				return@withContext false
+			}
+			
+			val size = tmp.length()
+			target.delete()
+			if (!tmp.renameTo(target)) {
+				tmp.delete()
+				return@withContext false
+			}
+			
+			val totalChunks =
+				((size + TrackStateEntity.CHUNK_SIZE - 1) / TrackStateEntity.CHUNK_SIZE).toInt()
+			db.trackDao().insertTrackState(
+				TrackStateEntity(
+					id = trackId,
+					state = ContentState.COMPLETE,
+					chunks = BitSet().apply { set(0, totalChunks) },
+					sizeBytes = size,
+					durationMs = durationMs
+				)
 			)
-		)
-		target.setLastModified(System.currentTimeMillis())
-		// 单档策略：替换掉其它档位的文件
-		AudioQuality.entries.filter { it != quality }.forEach { cacheFile(trackId, it).delete() }
-		Log.i(TAG, "[$trackId] Cached at $quality ($size bytes)")
-		true
+			target.setLastModified(System.currentTimeMillis())
+			// 单档策略：替换掉其它档位的文件
+			AudioQuality.entries.filter { it != quality }.forEach { cacheFile(trackId, it).delete() }
+			Log.i(TAG, "[$trackId] Cached at $quality ($size bytes)")
+			true
+		} finally {
+			synchronized(lock) { downloadingTracks.remove(trackId) }
+		}
 	}
 	
 	/**
@@ -820,31 +856,39 @@ class TrackPlaybackManager(
 				skipped++
 				return@forEachIndexed
 			}
-			if (activeTracks.containsKey(trackId)) {
+			val lock = cacheLock(trackId)
+			val registered = synchronized(lock) {
+				if (activeTracks.containsKey(trackId)) false else downloadingTracks.add(trackId)
+			}
+			if (!registered) {
 				skipped++
 				return@forEachIndexed
 			}
-			val file = state.getFile(tracksDir)
-			if (!file.exists() || state.sizeBytes <= 0L) {
-				// 状态记录还在但文件没了：直接清掉脏数据
-				db.trackDao().deleteTrackStateById(trackId)
-				skipped++
-				return@forEachIndexed
-			}
-			
-			val albumId = metadata.albumId
-			when {
-				downloadMissingChunks(trackId, state, file, client) -> {
-					completed++
-					if (albumId != null && getCachedThumbnail(albumId) == null) {
-						try {
-							downloadThumbnail(albumId, client, null)
-						} catch (_: Exception) {
-						}
-					}
+			try {
+				val file = state.getFile(tracksDir)
+				if (!file.exists() || state.sizeBytes <= 0L) {
+					// 状态记录还在但文件没了：直接清掉脏数据
+					db.trackDao().deleteTrackStateById(trackId)
+					skipped++
+					return@forEachIndexed
 				}
 				
-				else -> failed++
+				val albumId = metadata.albumId
+				when {
+					downloadMissingChunks(trackId, state, file, client) -> {
+						completed++
+						if (albumId != null && getCachedThumbnail(albumId) == null) {
+							try {
+								downloadThumbnail(albumId, client, null)
+							} catch (_: Exception) {
+							}
+						}
+					}
+					
+					else -> failed++
+				}
+			} finally {
+				synchronized(lock) { downloadingTracks.remove(trackId) }
 			}
 		}
 		
@@ -1014,6 +1058,77 @@ class TrackPlaybackManager(
 	fun deleteFavouriteTracks() {
 		db.trackDao().getFavouriteTrackIds().forEach { deleteCacheFiles(it) }
 		db.trackDao().deleteFavouriteTracks()
+	}
+	
+	data class QualityDeleteResult(
+		val quality: AudioQuality,
+		val deletedFiles: Int,
+		val freedBytes: Long,
+		val skippedFavourites: Int,
+		val skippedActive: Int
+	) {
+		val skippedTotal: Int get() = skippedFavourites + skippedActive
+	}
+	
+	/**
+	 * 按音质删除缓存：只删选中后缀的文件；删除后若该曲目还有其它档位缓存，
+	 * 保留 track_state 让剩余文件继续可索引；否则清理 track_state。
+	 * 收藏、正在流式播放/转码/下载中的曲目会跳过；元数据、歌词、封面不动。
+	 */
+	fun deleteTracksByQuality(
+		quality: AudioQuality,
+		excludeFavourites: Boolean = true
+	): QualityDeleteResult {
+		val entries = CacheQualityFiles.listForQuality(tracksDir, quality)
+		val favouriteIds = if (excludeFavourites) {
+			db.trackDao().getFavouriteTrackIds().toSet()
+		} else {
+			emptySet()
+		}
+		val protectedSnapshot = HashSet<UUID>()
+		protectedSnapshot.addAll(activeTracks.keys)
+		protectedSnapshot.addAll(transcodeStreams.keys)
+		protectedSnapshot.addAll(downloadingTracks)
+		val selection = CacheQualityFiles.select(entries, favouriteIds, protectedSnapshot)
+		
+		var deletedFiles = 0
+		var freedBytes = 0L
+		var skippedActive = selection.skippedActive
+		selection.deletable.forEach { entry ->
+			val lock = cacheLock(entry.trackId)
+			synchronized(lock) {
+				// 快照后状态可能变化，删除前在分片锁内复查。
+				if (isTrackInUseLocked(entry.trackId)) {
+					skippedActive++
+					return@synchronized
+				}
+				val file = entry.file
+				if (!file.isFile) return@synchronized
+				val size = file.length()
+				if (file.delete()) {
+					deletedFiles++
+					freedBytes += size
+					if (!CacheQualityFiles.hasAnyCacheFile(tracksDir, entry.trackId)) {
+						db.trackDao().deleteTrackStateById(entry.trackId)
+					}
+				} else {
+					Log.w(TAG, "Failed to delete ${quality.shortLabel} cache for ${entry.trackId}")
+				}
+			}
+		}
+		
+		Log.i(
+			TAG,
+			"Quality delete ${quality.shortLabel}: deleted=$deletedFiles freed=$freedBytes " +
+				"skippedFavourites=${selection.skippedFavourites} skippedActive=$skippedActive"
+		)
+		return QualityDeleteResult(
+			quality = quality,
+			deletedFiles = deletedFiles,
+			freedBytes = freedBytes,
+			skippedFavourites = selection.skippedFavourites,
+			skippedActive = skippedActive
+		)
 	}
 	
 	data class CacheSizeBreakdown(

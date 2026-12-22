@@ -52,6 +52,7 @@ android {
 	}
 	buildFeatures {
 		compose = true
+		aidl = true
 	}
 }
 
@@ -73,6 +74,8 @@ dependencies {
 	implementation(libs.jellyfin.core)
 	implementation(libs.jellyfin.api)
 	implementation(libs.jellyfin.model)
+	implementation(libs.shizuku.api)
+	implementation(libs.shizuku.provider)
 	implementation(libs.slf4j.android)
 	implementation(libs.slf4j.api)
 	ksp("androidx.room:room-compiler:2.8.4")

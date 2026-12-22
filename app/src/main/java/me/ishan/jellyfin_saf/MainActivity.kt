@@ -184,6 +184,7 @@ fun JellyfinSettings(
 	var pendingPush by remember { mutableStateOf<PowerampSync.PushPlan?>(null) }
 	var favouriteCount by remember { mutableStateOf(0) }
 	var quality by remember { mutableStateOf(manager.getQuality()) }
+	var showPickerSwap by remember { mutableStateOf(false) }
 	var showDeleteDialog by remember { mutableStateOf(false) }
 	var showResetConfirm by remember { mutableStateOf(false) }
 	var pendingQualityDelete by remember { mutableStateOf<AudioQuality?>(null) }
@@ -819,6 +820,17 @@ fun JellyfinSettings(
 		)
 	}
 	
+	Spacer(modifier = Modifier.height(8.dp))
+	
+	// 文件选择器修复（Shizuku）：临时把厂商选择器换成系统 DocumentsUI
+	EntryCard(
+		title = t.pickerFixEntry,
+		enabled = true,
+		busy = false,
+		progress = "",
+		onClick = { showPickerSwap = true }
+	)
+	
 	if (showScanDialog) {
 		AlertDialog(
 			onDismissRequest = { showScanDialog = false },
@@ -1101,6 +1113,13 @@ fun JellyfinSettings(
 					onClick = { pendingQualityDelete = null }
 				) { Text(t.cancel) }
 			}
+		)
+	}
+	
+	if (showPickerSwap) {
+		PickerSwapDialog(
+			t = t,
+			onDismiss = { showPickerSwap = false }
 		)
 	}
 	

@@ -28,3 +28,9 @@
     public static *** d(...);
     public static *** v(...);
 }
+
+# Shizuku UserService + AIDL: loaded/invoked by the Shizuku server in a separate process.
+-keep class me.ishan.jellyfin_saf.shizuku.** { *; }
+-keep class me.ishan.jellyfin_saf.IShellService { *; }
+-keep class me.ishan.jellyfin_saf.IShellService$Stub { *; }
+-keep class me.ishan.jellyfin_saf.IShellService$Default { *; }

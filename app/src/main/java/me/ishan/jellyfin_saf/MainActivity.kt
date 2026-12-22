@@ -441,8 +441,8 @@ fun JellyfinSettings(
 		}
 		
 		if (isAuthenticated) {
-			val statusScrimTop = if (palette.isDark) 0.30f else 0.34f
-			val statusScrimBottom = if (palette.isDark) 0.42f else 0.48f
+			val statusScrimTop = if (palette.isDark) 0.32f else 0.42f
+			val statusScrimBottom = if (palette.isDark) 0.44f else 0.52f
 			Card(
 				modifier = Modifier
 					.fillMaxWidth()

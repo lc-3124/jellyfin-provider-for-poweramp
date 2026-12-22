@@ -820,17 +820,6 @@ fun JellyfinSettings(
 		)
 	}
 	
-	Spacer(modifier = Modifier.height(8.dp))
-	
-	// 文件选择器修复（Shizuku）：临时把厂商选择器换成系统 DocumentsUI
-	EntryCard(
-		title = t.pickerFixEntry,
-		enabled = true,
-		busy = false,
-		progress = "",
-		onClick = { showPickerSwap = true }
-	)
-	
 	if (showScanDialog) {
 		AlertDialog(
 			onDismissRequest = { showScanDialog = false },
@@ -1132,6 +1121,10 @@ fun JellyfinSettings(
 			onLanguageChange = { selected ->
 				language = selected
 				uiPrefs.edit().putString("language", selected.id).apply()
+			},
+			onOpenPickerFix = {
+				showInfo = false
+				showPickerSwap = true
 			},
 			onDismiss = { showInfo = false }
 		)
@@ -1689,6 +1682,7 @@ private fun AppInfoDialog(
 	style: AppStyle,
 	onStyleChange: (AppStyle) -> Unit,
 	onLanguageChange: (AppLanguage) -> Unit,
+	onOpenPickerFix: () -> Unit,
 	onDismiss: () -> Unit
 ) {
 	val uriHandler = LocalUriHandler.current
@@ -1700,53 +1694,8 @@ private fun AppInfoDialog(
 		title = { Text(t.about) },
 		text = {
 			Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-				// 主要作者署名：整卡可点，打开 GitHub
-				Column(
-					modifier = Modifier
-						.fillMaxWidth()
-						.clip(authorCardShape)
-						.background(MaterialTheme.colorScheme.primaryContainer)
-						.clickable(
-							onClickLabel = t.openGithub,
-							role = Role.Button
-						) {
-							uriHandler.openUri("https://github.com/lc-3124")
-						}
-						.padding(horizontal = 16.dp, vertical = 14.dp)
-				) {
-					Text(
-						text = t.aboutAuthor,
-						style = MaterialTheme.typography.labelMedium,
-						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-					)
-					Row(
-						modifier = Modifier
-							.fillMaxWidth()
-							.padding(top = 2.dp),
-						verticalAlignment = Alignment.CenterVertically
-					) {
-						Text(
-							text = "Lc3124",
-							style = MaterialTheme.typography.titleLarge,
-							fontWeight = FontWeight.SemiBold,
-							color = MaterialTheme.colorScheme.onPrimaryContainer,
-							modifier = Modifier.weight(1f)
-						)
-						Text(
-							text = "↗",
-							style = MaterialTheme.typography.titleMedium,
-							color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-						)
-					}
-					Text(
-						text = "github.com/lc-3124",
-						style = MaterialTheme.typography.bodySmall,
-						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
-						modifier = Modifier.padding(top = 2.dp)
-					)
-				}
 				// 许可证徽标 + 一句话核心诉求
-				Column(modifier = Modifier.padding(top = 14.dp)) {
+				Column {
 					Box(
 						modifier = Modifier
 							.clip(RoundedCornerShape(6.dp))
@@ -1854,12 +1803,84 @@ private fun AppInfoDialog(
 				) {
 					Text(t.exportDiag)
 				}
-				SubtleDivider(modifier = Modifier.padding(bottom = 12.dp))
+				// 子菜单：文件选择器修复（Shizuku）
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clip(RoundedCornerShape(8.dp))
+						.clickable(
+							onClickLabel = t.pickerFixEntry,
+							role = Role.Button,
+							onClick = onOpenPickerFix
+						)
+						.heightIn(min = 48.dp)
+						.padding(horizontal = 4.dp, vertical = 8.dp),
+					verticalAlignment = Alignment.CenterVertically
+				) {
+					Text(
+						text = t.pickerFixEntry,
+						style = MaterialTheme.typography.bodyLarge,
+						color = MaterialTheme.colorScheme.onSurface,
+						modifier = Modifier.weight(1f)
+					)
+					Icon(
+						imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						contentDescription = null,
+						tint = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				}
+				SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
 				Text(
 					text = t.creditsNote,
 					style = MaterialTheme.typography.bodySmall,
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
+				// 作者署名放在关于面板最下方
+				Spacer(modifier = Modifier.height(10.dp))
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clip(authorCardShape)
+						.background(MaterialTheme.colorScheme.primaryContainer)
+						.clickable(
+							onClickLabel = t.openGithub,
+							role = Role.Button
+						) {
+							uriHandler.openUri("https://github.com/lc-3124")
+						}
+						.padding(horizontal = 16.dp, vertical = 14.dp)
+				) {
+					Text(
+						text = t.aboutAuthor,
+						style = MaterialTheme.typography.labelMedium,
+						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+					)
+					Row(
+						modifier = Modifier
+							.fillMaxWidth()
+							.padding(top = 2.dp),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Text(
+							text = "Lc3124",
+							style = MaterialTheme.typography.titleLarge,
+							fontWeight = FontWeight.SemiBold,
+							color = MaterialTheme.colorScheme.onPrimaryContainer,
+							modifier = Modifier.weight(1f)
+						)
+						Text(
+							text = "↗",
+							style = MaterialTheme.typography.titleMedium,
+							color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+						)
+					}
+					Text(
+						text = "github.com/lc-3124",
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+						modifier = Modifier.padding(top = 2.dp)
+					)
+				}
 			}
 		},
 		confirmButton = {

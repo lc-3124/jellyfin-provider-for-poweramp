@@ -221,8 +221,8 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 4. Eviction, deletion and statistics are based on tracks that were actually played; prefetching does
    not write to disk.
 5. Some customized ROMs remove the SAF option from the system file picker. The **File picker fix**
-   entry at the bottom of the settings page (Shizuku-based, no root) can temporarily disable the OEM
-   picker and switch to Android's built-in DocumentsUI; remember to restore it after picking folders.
+   entry inside the About dialog (Shizuku-based, no root) can temporarily disable the OEM picker and
+   switch to Android's built-in DocumentsUI; remember to restore it after picking folders.
 
 ## Language
 

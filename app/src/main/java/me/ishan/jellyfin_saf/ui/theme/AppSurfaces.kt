@@ -84,16 +84,16 @@ private fun embossAccentFill(palette: AppPalette): Color =
 
 private fun softLightShadow(palette: AppPalette, onColor: Boolean = false): Color =
 	if (palette.isDark) {
-		Color.White.copy(alpha = if (onColor) 0.09f else 0.12f)
+		Color.White.copy(alpha = if (onColor) 0.045f else 0.06f)
 	} else {
-		Color.White.copy(alpha = 0.85f)
+		Color.White.copy(alpha = 0.50f)
 	}
 
 private fun softDarkShadow(palette: AppPalette): Color =
 	if (palette.isDark) {
-		Color.Black.copy(alpha = 0.90f)
+		Color.Black.copy(alpha = 0.62f)
 	} else {
-		palette.colorScheme.onSurface.copy(alpha = 0.30f)
+		palette.colorScheme.onSurface.copy(alpha = 0.22f)
 	}
 
 /** 纸感/浮雕/实色的统一圆角：纸感更方，其他保持原圆角。 */
@@ -192,8 +192,8 @@ private fun Modifier.softRaised(
 	large: Boolean,
 	onColor: Boolean = false
 ): Modifier {
-	val distance = if (large) 6.dp else 3.dp
-	val blur = if (large) 16.dp else 9.dp
+	val distance = if (large) 4.dp else 2.5.dp
+	val blur = if (large) 12.dp else 7.dp
 	val light = softLightShadow(palette, onColor)
 	val dark = softDarkShadow(palette)
 	val isDark = palette.isDark
@@ -220,8 +220,8 @@ private fun Modifier.softRaised(
 			val px = cornerRadius.toPx()
 			val corner = CornerRadius(px, px)
 			// 无描边的轻微曲面明暗：左上略亮、右下略暗，让凸起更像从底面鼓起。
-			val top = lerp(fill, Color.White, if (isDark) 0.06f else 0.22f)
-			val bottom = lerp(fill, Color.Black, if (isDark) 0.05f else 0.035f)
+			val top = lerp(fill, Color.White, if (isDark) 0.035f else 0.12f)
+			val bottom = lerp(fill, Color.Black, if (isDark) 0.03f else 0.02f)
 			drawRoundRect(
 				brush = Brush.linearGradient(
 					colors = listOf(top, fill, bottom),
@@ -262,14 +262,14 @@ fun Modifier.appWellSurface(
 	val dark = palette.isDark
 	val shape = RoundedCornerShape(cornerRadius)
 	val wellFill = fillColor ?: if (dark) {
-		lerp(scheme.background, Color.Black, 0.22f)
+		lerp(scheme.background, Color.Black, 0.16f)
 	} else {
-		lerp(scheme.background, Color.Black, 0.03f)
+		lerp(scheme.background, Color.Black, 0.025f)
 	}
-	val insetDark = if (dark) Color.Black.copy(alpha = 0.90f)
-	else scheme.onSurface.copy(alpha = 0.30f)
-	val insetLight = if (dark) Color.White.copy(alpha = 0.12f)
-	else Color.White.copy(alpha = 0.85f)
+	val insetDark = if (dark) Color.Black.copy(alpha = 0.55f)
+	else scheme.onSurface.copy(alpha = 0.18f)
+	val insetLight = if (dark) Color.White.copy(alpha = 0.05f)
+	else Color.White.copy(alpha = 0.38f)
 	return this
 		.clip(shape)
 		.drawBehind {
@@ -281,7 +281,7 @@ fun Modifier.appWellSurface(
 				drawRoundRect(color = wellFill, cornerRadius = corner)
 			}
 			// SoftSpec 按下态：内圈渐变阴影（左上深 → 透明 → 右下浅），宽度 distance（2.5dp）
-			val stroke = 3.dp.toPx()
+			val stroke = 2.dp.toPx()
 			val half = stroke / 2f
 			drawRoundRect(
 				brush = Brush.linearGradient(

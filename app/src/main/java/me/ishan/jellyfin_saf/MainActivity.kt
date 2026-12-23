@@ -480,7 +480,7 @@ fun JellyfinSettings(
 			val statusScrimTop = if (palette.isDark) 0.32f else 0.42f
 			val statusScrimBottom = if (palette.isDark) 0.44f else 0.52f
 			val statusTextShadow = if (isEmboss) {
-				Shadow(Color.Black.copy(alpha = 0.46f), Offset(0f, 2f), 7f)
+				Shadow(Color.Black.copy(alpha = 0.32f), Offset(0f, 1.5f), 5f)
 			} else {
 				null
 			}

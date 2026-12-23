@@ -6,7 +6,7 @@ package me.ishan.jellyfin_saf.ui.theme
 enum class AppTexture(val id: String) {
 	FLAT("flat"),
 	GLASS("glass"),
-	EMBOSS("emboss");
+	MIST("mist");
 
 	companion object {
 		val DEFAULT = FLAT
@@ -34,6 +34,16 @@ fun resolvePalette(
 		?: AppPalette.fromId(legacyStyle)
 		?: if (systemDark) AppPalette.DARK_BLUE else AppPalette.LIGHT_BLUE
 
-/** 解析质感：旧版本没有 "texture" 或值无效时默认 FLAT（保持原来的扁平观感）。 */
+/** Legacy texture id from the earlier embossed texture; migrated to MIST on read. */
+const val LEGACY_TEXTURE_EMBOSS = "emboss"
+
+/**
+ * 解析质感：旧版本没有 "texture" 或值无效时默认 FLAT（保持原来的扁平观感）。
+ * 旧值 emboss 自动迁移为 MIST（雾面），flat/glass 保持。
+ */
 fun resolveTexture(storedTexture: String?): AppTexture =
-	AppTexture.fromId(storedTexture) ?: AppTexture.DEFAULT
+	if (storedTexture == LEGACY_TEXTURE_EMBOSS) {
+		AppTexture.MIST
+	} else {
+		AppTexture.fromId(storedTexture) ?: AppTexture.DEFAULT
+	}

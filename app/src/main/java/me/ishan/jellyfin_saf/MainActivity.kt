@@ -103,6 +103,7 @@ import me.ishan.jellyfin_saf.ui.theme.AppTexture
 import me.ishan.jellyfin_saf.ui.theme.AppTexturePreview
 import me.ishan.jellyfin_saf.ui.theme.AppearanceKeys
 import me.ishan.jellyfin_saf.ui.theme.JellyfinSaf
+import me.ishan.jellyfin_saf.ui.theme.LEGACY_TEXTURE_EMBOSS
 import me.ishan.jellyfin_saf.ui.theme.appCardSurface
 import me.ishan.jellyfin_saf.ui.theme.appStatusSurface
 import me.ishan.jellyfin_saf.ui.theme.appSurfaceShadow
@@ -133,9 +134,14 @@ class MainActivity : ComponentActivity() {
 				)
 			}
 			var texture by remember {
-				mutableStateOf(
-					resolveTexture(uiPrefs.getString(AppearanceKeys.TEXTURE, null))
-				)
+				val storedTexture = uiPrefs.getString(AppearanceKeys.TEXTURE, null)
+				if (storedTexture == LEGACY_TEXTURE_EMBOSS) {
+					// 旧版「浮雕」自动迁移为「雾面」并落盘，避免反复读取旧值。
+					uiPrefs.edit()
+						.putString(AppearanceKeys.TEXTURE, AppTexture.MIST.id)
+						.apply()
+				}
+				mutableStateOf(resolveTexture(storedTexture))
 			}
 			JellyfinSaf(palette = palette, texture = texture) {
 				Scaffold(

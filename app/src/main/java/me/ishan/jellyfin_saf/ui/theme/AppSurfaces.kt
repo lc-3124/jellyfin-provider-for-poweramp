@@ -4,7 +4,6 @@ package me.ishan.jellyfin_saf.ui.theme
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
@@ -24,126 +23,85 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 
-/** 一种质感在卡片/弹窗上需要的颜色与描边参数，由调色板 + 质感计算得出。 */
-private data class AppSurfaceTokens(
-	val cardFill: Color,
-	val borderColors: List<Color>,
-	val borderWidth: Dp,
-	val hairlineColor: Color?,
-	val glassSheenColors: List<Color>,
-	val embossOverlayColors: List<Color>,
-	val shadowElevation: Dp,
-	val dialogFill: Color?
-)
+private val MistBorderWidth = 1.dp
+private val FlatBorderWidth = 1.dp
+private val GlassBorderWidth = 1.dp
+private val PreviewBorderWidth = 1.dp
 
-private fun appSurfaceTokens(palette: AppPalette, texture: AppTexture): AppSurfaceTokens {
+/** MIST 的不透明 tonal 卡片填充：浅色向背景略微提亮，暗色略微压深，保持明度分层。 */
+private fun mistCardFill(palette: AppPalette): Color {
 	val scheme = palette.colorScheme
-	val dark = palette.isDark
-	return when (texture) {
-		AppTexture.FLAT -> AppSurfaceTokens(
-			cardFill = scheme.surfaceVariant,
-			borderColors = listOf(scheme.outline.copy(alpha = 0.18f)),
-			borderWidth = 1.dp,
-			hairlineColor = null,
-			glassSheenColors = emptyList(),
-			embossOverlayColors = emptyList(),
-			shadowElevation = 0.dp,
-			dialogFill = null
-		)
-		
-		AppTexture.GLASS -> AppSurfaceTokens(
-			cardFill = scheme.surfaceVariant.copy(alpha = if (dark) 0.72f else 0.74f),
-			borderColors = if (dark) {
-				listOf(
-					Color.White.copy(alpha = 0.62f),
-					palette.gradient[0].copy(alpha = 0.55f),
-					Color.White.copy(alpha = 0.22f)
-				)
-			} else {
-				listOf(
-					Color.White.copy(alpha = 0.95f),
-					palette.gradient[0].copy(alpha = 0.50f),
-					Color.White.copy(alpha = 0.55f)
-				)
-			},
-			borderWidth = 1.25.dp,
-			hairlineColor = scheme.outline.copy(alpha = if (dark) 0.22f else 0.20f),
-			glassSheenColors = if (dark) {
-				listOf(
-					Color.White.copy(alpha = 0.16f),
-					Color.White.copy(alpha = 0.04f),
-					Color.Transparent
-				)
-			} else {
-				listOf(
-					Color.White.copy(alpha = 0.45f),
-					Color.White.copy(alpha = 0.09f),
-					Color.Transparent
-				)
-			},
-			embossOverlayColors = emptyList(),
-			shadowElevation = 1.dp,
-			dialogFill = lerp(scheme.surfaceVariant, scheme.primaryContainer, 0.28f)
-		)
-		
-		AppTexture.EMBOSS -> AppSurfaceTokens(
-			cardFill = lerp(
-				scheme.surfaceVariant,
-				scheme.background,
-				if (dark) 0.18f else 0.40f
-			),
-			borderColors = if (dark) {
-				listOf(
-					Color.White.copy(alpha = 0.55f),
-					Color.White.copy(alpha = 0.05f),
-					Color.Black.copy(alpha = 0.85f)
-				)
-			} else {
-				listOf(
-					Color.White.copy(alpha = 1f),
-					Color.White.copy(alpha = 0.15f),
-					Color.Black.copy(alpha = 0.24f)
-				)
-			},
-			borderWidth = 1.25.dp,
-			hairlineColor = null,
-			glassSheenColors = emptyList(),
-			embossOverlayColors = if (dark) {
-				listOf(
-					Color.White.copy(alpha = 0.06f),
-					Color.Transparent,
-					Color.Black.copy(alpha = 0.22f)
-				)
-			} else {
-				listOf(
-					Color.White.copy(alpha = 0.35f),
-					Color.Transparent,
-					Color.Black.copy(alpha = 0.06f)
-				)
-			},
-			shadowElevation = if (dark) 2.dp else 6.dp,
-			dialogFill = lerp(
-				scheme.surfaceVariant,
-				scheme.background,
-				if (dark) 0.25f else 0.30f
-			)
-		)
-	}
+	return lerp(
+		scheme.surfaceVariant,
+		scheme.background,
+		if (palette.isDark) 0.12f else 0.35f
+	)
 }
 
-/** 页面根部背景：FLAT 纯色、GLASS 柔光色斑、EMBOSS 细腻渐变。 */
+/** GLASS 在无 Haze/低版本时的实色 tonal 降级填充。 */
+private fun glassFallbackFill(palette: AppPalette): Color {
+	val scheme = palette.colorScheme
+	return lerp(
+		scheme.surfaceVariant,
+		scheme.background,
+		if (palette.isDark) 0.10f else 0.25f
+	)
+}
+
+/** GLASS 在 Haze 模糊层之上的轻 tint，保留足够对比又不至于变成不透明实心卡。 */
+private fun glassTint(palette: AppPalette): Color {
+	val scheme = palette.colorScheme
+	return scheme.surfaceVariant.copy(alpha = if (palette.isDark) 0.68f else 0.60f)
+}
+
+private fun flatBorderColor(palette: AppPalette): Color =
+	palette.colorScheme.outline.copy(alpha = 0.18f)
+
+private fun glassBorderColor(palette: AppPalette): Color =
+	palette.colorScheme.outline.copy(alpha = if (palette.isDark) 0.50f else 0.28f)
+
+private fun mistBorderColor(palette: AppPalette): Color =
+	palette.colorScheme.outline.copy(alpha = if (palette.isDark) 0.40f else 0.22f)
+
+/** MIST 极轻的垂直明暗变化：暗色只用很轻的底部压暗，不用白色高光。 */
+private fun mistOverlay(palette: AppPalette): List<Color> =
+	if (palette.isDark) {
+		listOf(
+			Color.Transparent,
+			Color.Black.copy(alpha = 0.10f)
+		)
+	} else {
+		listOf(
+			Color.White.copy(alpha = 0.12f),
+			Color.Transparent,
+			Color.Black.copy(alpha = 0.03f)
+		)
+	}
+
+/** 背景独立层：FLAT 纯色、GLASS 很淡的配色 wash、MIST 细腻 tonal 渐变；GLASS 同时作为 Haze source。 */
 @Composable
-fun AppBackdrop(
-	modifier: Modifier = Modifier,
-	content: @Composable BoxScope.() -> Unit
-) {
+fun AppBackdrop(modifier: Modifier = Modifier) {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
+	val hazeState = LocalHazeState.current
+	val blurActive = LocalHazeBlurSupported.current
 	val backdrop = remember(palette, texture) {
 		Modifier.drawBehind { drawAppBackdrop(palette, texture) }
 	}
-	Box(modifier = modifier.then(backdrop), content = content)
+	val source = remember(texture, blurActive, hazeState) {
+		if (texture == AppTexture.GLASS && blurActive && hazeState != null) {
+			Modifier.hazeSource(hazeState)
+		} else {
+			Modifier
+		}
+	}
+	Box(modifier = modifier.then(source)) {
+		Box(modifier = Modifier.matchParentSize().then(backdrop))
+	}
 }
 
 private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) {
@@ -152,43 +110,23 @@ private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) 
 	when (texture) {
 		AppTexture.FLAT -> drawRect(scheme.background)
 		
-		AppTexture.GLASS -> {
+		AppTexture.MIST -> {
+			val base = scheme.background
+			val top = lerp(base, scheme.surfaceVariant, 0.35f)
 			drawRect(
-				Brush.linearGradient(
-					colors = listOf(
-						lerp(scheme.background, palette.gradient[0], if (dark) 0.20f else 0.05f),
-						scheme.background,
-						lerp(scheme.background, palette.gradient[1], if (dark) 0.16f else 0.04f)
-					),
-					start = Offset.Zero,
-					end = Offset(size.width, size.height)
+				Brush.verticalGradient(
+					colors = listOf(top, base),
+					startY = 0f,
+					endY = size.height
 				)
-			)
-			val maxDim = maxOf(size.width, size.height)
-			drawGlow(
-				center = Offset(size.width * 0.10f, size.height * 0.10f),
-				radius = maxDim * 0.55f,
-				color = palette.gradient[0],
-				alpha = if (dark) 0.42f else 0.07f
-			)
-			drawGlow(
-				center = Offset(size.width * 0.98f, size.height * 0.30f),
-				radius = maxDim * 0.50f,
-				color = palette.gradient[1],
-				alpha = if (dark) 0.36f else 0.07f
-			)
-			drawGlow(
-				center = Offset(size.width * 0.12f, size.height * 0.94f),
-				radius = maxDim * 0.55f,
-				color = scheme.primary,
-				alpha = if (dark) 0.20f else 0.04f
 			)
 		}
 		
-		AppTexture.EMBOSS -> {
+		AppTexture.GLASS -> {
+			// 克制的配色 wash：去掉彩色大色斑/光斑，只保留很淡的斜向色温变化。
 			val base = scheme.background
-			val top = lerp(base, Color.White, if (dark) 0.04f else 0.45f)
-			val bottom = lerp(base, Color.Black, if (dark) 0.20f else 0.05f)
+			val top = lerp(base, palette.gradient[0], if (dark) 0.10f else 0.05f)
+			val bottom = lerp(base, palette.gradient[1], if (dark) 0.08f else 0.04f)
 			drawRect(
 				Brush.linearGradient(
 					colors = listOf(top, base, bottom),
@@ -196,113 +134,56 @@ private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) 
 					end = Offset(size.width, size.height)
 				)
 			)
-			drawGlow(
-				center = Offset.Zero,
-				radius = maxOf(size.width, size.height) * 0.85f,
-				color = Color.White,
-				alpha = if (dark) 0.03f else 0.22f
-			)
 		}
 	}
 }
 
-private fun DrawScope.drawGlow(center: Offset, radius: Float, color: Color, alpha: Float) {
-	if (radius <= 0f) return
-	drawCircle(
-		brush = Brush.radialGradient(
-			colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-			center = center,
-			radius = radius
-		),
-		radius = radius,
-		center = center
-	)
-}
-
-private fun DrawScope.drawCardSurface(
-	tokens: AppSurfaceTokens,
-	texture: AppTexture,
+private fun DrawScope.drawTonalSurface(
 	fill: Color,
-	cornerRadius: Dp
+	borderColor: Color,
+	borderWidth: Dp,
+	cornerRadius: Dp,
+	overlay: List<Color> = emptyList()
 ) {
 	val corner = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
 	drawRoundRect(color = fill, cornerRadius = corner)
-	if (texture == AppTexture.GLASS && tokens.glassSheenColors.isNotEmpty()) {
+	if (overlay.isNotEmpty()) {
 		drawRoundRect(
-			brush = Brush.linearGradient(
-				colors = tokens.glassSheenColors,
-				start = Offset.Zero,
-				end = Offset(size.width, size.height)
-			),
-			cornerRadius = corner
-		)
-	} else if (texture == AppTexture.EMBOSS && tokens.embossOverlayColors.isNotEmpty()) {
-		drawRoundRect(
-			brush = Brush.verticalGradient(colors = tokens.embossOverlayColors),
+			brush = Brush.verticalGradient(colors = overlay),
 			cornerRadius = corner
 		)
 	}
-	drawRoundedBorder(
-		borderColors = tokens.borderColors,
-		borderWidth = tokens.borderWidth,
-		cornerRadius = cornerRadius,
-		hairlineColor = tokens.hairlineColor
-	)
+	drawRoundedBorder(borderColor, borderWidth, cornerRadius)
 }
 
 private fun DrawScope.drawRoundedBorder(
-	borderColors: List<Color>,
+	borderColor: Color,
 	borderWidth: Dp,
-	cornerRadius: Dp,
-	hairlineColor: Color? = null
+	cornerRadius: Dp
 ) {
-	if (borderColors.isEmpty()) return
 	val strokePx = borderWidth.toPx()
 	if (strokePx <= 0f) return
 	val half = strokePx / 2f
-	val topLeft = Offset(half, half)
-	val innerSize = Size(
-		(size.width - strokePx).coerceAtLeast(0f),
-		(size.height - strokePx).coerceAtLeast(0f)
+	val corner = (cornerRadius.toPx() - half).coerceAtLeast(0f)
+	drawRoundRect(
+		color = borderColor,
+		topLeft = Offset(half, half),
+		size = Size(
+			(size.width - strokePx).coerceAtLeast(0f),
+			(size.height - strokePx).coerceAtLeast(0f)
+		),
+		cornerRadius = CornerRadius(corner, corner),
+		style = Stroke(strokePx)
 	)
-	val corner = cornerRadius.toPx()
-	val innerCorner = CornerRadius(
-		(corner - half).coerceAtLeast(0f),
-		(corner - half).coerceAtLeast(0f)
-	)
-	hairlineColor?.let { hairline ->
-		drawRoundRect(
-			color = hairline,
-			topLeft = topLeft,
-			size = innerSize,
-			cornerRadius = innerCorner,
-			style = Stroke(strokePx)
-		)
-	}
-	if (borderColors.size > 1) {
-		drawRoundRect(
-			brush = Brush.linearGradient(
-				colors = borderColors,
-				start = Offset.Zero,
-				end = Offset(size.width, size.height)
-			),
-			topLeft = topLeft,
-			size = innerSize,
-			cornerRadius = innerCorner,
-			style = Stroke(strokePx)
-		)
-	} else {
-		drawRoundRect(
-			color = borderColors.first(),
-			topLeft = topLeft,
-			size = innerSize,
-			cornerRadius = innerCorner,
-			style = Stroke(strokePx)
-		)
-	}
 }
 
-/** 卡片表面：按当前配色与质感绘制填充、描边、高光/浮雕与投影。 */
+/**
+ * 卡片表面：
+ * - FLAT：原扁平 surfaceVariant + 1dp 细描边。
+ * - MIST：实色 tonal 表面 + 极轻垂直明暗 + 低对比轮廓 + 轻投影（暗色仅靠明度分层/微描边）。
+ * - GLASS：API 31+ 用 Haze 对页面底层背景做真实模糊 + 克制 tint + 1dp 中性描边；
+ *   低版本或 Haze 不可用时自动降级为实色 tonal 卡片。关于弹窗内的 accent 卡不用 Haze。
+ */
 @Composable
 fun Modifier.appCardSurface(
 	cornerRadius: Dp = 16.dp,
@@ -311,137 +192,110 @@ fun Modifier.appCardSurface(
 ): Modifier {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
-	val tokens = remember(palette, texture) { appSurfaceTokens(palette, texture) }
-	val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+	val hazeState = LocalHazeState.current
+	val blurActive = LocalHazeBlurSupported.current
 	val scheme = palette.colorScheme
-	val baseFill = fillOverride ?: if (accent) scheme.primaryContainer else tokens.cardFill
-	val fill = if (texture == AppTexture.GLASS && (accent || fillOverride != null)) {
-		baseFill.copy(alpha = 0.82f)
-	} else {
-		baseFill
+	val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+
+	if (texture == AppTexture.GLASS && !accent && fillOverride == null) {
+		val fallbackFill = glassFallbackFill(palette)
+		val borderColor = glassBorderColor(palette)
+		if (blurActive && hazeState != null) {
+			val tint = glassTint(palette)
+			return this
+				.clip(shape)
+				// 兜底实色层：Haze 尚未捕获 source 或设备不支持时也能保持可读。
+				.drawBehind {
+					val corner = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
+					drawRoundRect(color = fallbackFill, cornerRadius = corner)
+				}
+				.hazeEffect(state = hazeState) {
+					blurRadius = 18.dp
+					noiseFactor = 0.06f
+					backgroundColor = scheme.surface
+					tints = listOf(HazeTint(tint))
+					fallbackTint = HazeTint(fallbackFill)
+				}
+				.border(width = GlassBorderWidth, color = borderColor, shape = shape)
+		}
+		return this
+			.clip(shape)
+			.drawBehind {
+				drawTonalSurface(
+					fill = fallbackFill,
+					borderColor = borderColor,
+					borderWidth = GlassBorderWidth,
+					cornerRadius = cornerRadius
+				)
+			}
 	}
+
+	val fill = fillOverride ?: when {
+		accent -> scheme.primaryContainer
+		texture == AppTexture.MIST -> mistCardFill(palette)
+		else -> scheme.surfaceVariant
+	}
+	val borderColor = when (texture) {
+		AppTexture.FLAT -> flatBorderColor(palette)
+		AppTexture.GLASS -> glassBorderColor(palette)
+		AppTexture.MIST -> mistBorderColor(palette)
+	}
+	val borderWidth = when (texture) {
+		AppTexture.FLAT -> FlatBorderWidth
+		AppTexture.GLASS -> GlassBorderWidth
+		AppTexture.MIST -> MistBorderWidth
+	}
+	val overlay = if (texture == AppTexture.MIST) mistOverlay(palette) else emptyList()
 	var result = this
-	if (tokens.shadowElevation > 0.dp) {
-		result = result.shadow(elevation = tokens.shadowElevation, shape = shape, clip = false)
+	if (texture == AppTexture.MIST) {
+		result = result.shadow(
+			elevation = if (palette.isDark) 2.dp else 3.dp,
+			shape = shape,
+			clip = false
+		)
 	}
 	return result
 		.clip(shape)
-		.drawBehind { drawCardSurface(tokens, texture, fill, cornerRadius) }
+		.drawBehind {
+			drawTonalSurface(
+				fill = fill,
+				borderColor = borderColor,
+				borderWidth = borderWidth,
+				cornerRadius = cornerRadius,
+				overlay = overlay
+			)
+		}
 }
 
-/** 连接状态渐变卡的外层投影（EMBOSS 轻投影）。 */
+/** 连接状态渐变卡的外层柔和投影：仅 MIST 使用（暗色更轻，主要靠描边与明度分层）。 */
 @Composable
 fun Modifier.appSurfaceShadow(cornerRadius: Dp = 24.dp): Modifier {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
-	if (texture != AppTexture.EMBOSS) return this
-	val tokens = remember(palette, texture) { appSurfaceTokens(palette, texture) }
+	if (texture != AppTexture.MIST) return this
 	val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-	return if (tokens.shadowElevation > 0.dp) {
-		shadow(elevation = tokens.shadowElevation, shape = shape, clip = false)
-	} else {
-		this
-	}
+	return shadow(
+		elevation = if (palette.isDark) 2.dp else 4.dp,
+		shape = shape,
+		clip = false
+	)
 }
 
-/** 连接状态渐变卡的内层质感叠加：GLASS 斜向高光 + 亮边，EMBOSS 半透明高光/阴影 + 渐变描边。 */
+/** 连接状态渐变卡：保留渐变与白色文字，GLASS/MIST 仅加低对比中性描边，不再叠加白色高光或斜向 sheen。 */
 @Composable
 fun Modifier.appStatusSurface(cornerRadius: Dp = 24.dp): Modifier {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
 	if (texture == AppTexture.FLAT) return this
-	val dark = palette.isDark
+	val borderColor = palette.colorScheme.outline.copy(
+		alpha = if (palette.isDark) 0.42f else 0.22f
+	)
 	return drawBehind {
-		val corner = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-		val borderColors: List<Color>
-		val borderWidth: Dp
-		when (texture) {
-			AppTexture.GLASS -> {
-				drawRoundRect(
-					brush = Brush.linearGradient(
-						colors = if (dark) {
-							listOf(
-								Color.White.copy(alpha = 0.14f),
-								Color.White.copy(alpha = 0.03f),
-								Color.Transparent
-							)
-						} else {
-							listOf(
-								Color.White.copy(alpha = 0.12f),
-								Color.White.copy(alpha = 0.03f),
-								Color.Transparent
-							)
-						},
-						start = Offset.Zero,
-						end = Offset(size.width, size.height)
-					),
-					cornerRadius = corner
-				)
-				borderColors = if (dark) {
-					listOf(
-						Color.White.copy(alpha = 0.78f),
-						palette.gradient[0].copy(alpha = 0.35f),
-						Color.White.copy(alpha = 0.32f)
-					)
-				} else {
-					listOf(
-						Color.White.copy(alpha = 0.90f),
-						Color.White.copy(alpha = 0.42f),
-						Color.White.copy(alpha = 0.55f)
-					)
-				}
-				borderWidth = 1.5.dp
-			}
-			
-			AppTexture.EMBOSS -> {
-				drawRoundRect(
-					brush = Brush.verticalGradient(
-						colors = if (dark) {
-							listOf(
-								Color.White.copy(alpha = 0.08f),
-								Color.Transparent,
-								Color.Black.copy(alpha = 0.24f)
-							)
-						} else {
-							listOf(
-								Color.White.copy(alpha = 0.07f),
-								Color.Transparent,
-								Color.Black.copy(alpha = 0.20f)
-							)
-						}
-					),
-					cornerRadius = corner
-				)
-				borderColors = if (dark) {
-					listOf(
-						Color.White.copy(alpha = 0.55f),
-						Color.White.copy(alpha = 0.08f),
-						Color.Black.copy(alpha = 0.70f)
-					)
-				} else {
-					listOf(
-						Color.White.copy(alpha = 0.75f),
-						Color.White.copy(alpha = 0.15f),
-						Color.Black.copy(alpha = 0.35f)
-					)
-				}
-				borderWidth = 1.5.dp
-			}
-			
-			AppTexture.FLAT -> {
-				borderColors = emptyList()
-				borderWidth = 0.dp
-			}
-		}
-		drawRoundedBorder(
-			borderColors = borderColors,
-			borderWidth = borderWidth,
-			cornerRadius = cornerRadius
-		)
+		drawRoundedBorder(borderColor, 1.dp, cornerRadius)
 	}
 }
 
-/** 关于弹窗里的质感小预览：在当前配色下直观显示 FLAT / GLASS / EMBOSS 的表面区别。 */
+/** 关于弹窗里的质感小预览：FLAT 扁平 / GLASS 半透明磨砂 / MIST 实色 tonal 柔和投影。 */
 @Composable
 fun AppTexturePreview(
 	palette: AppPalette,
@@ -450,12 +304,11 @@ fun AppTexturePreview(
 	modifier: Modifier = Modifier
 ) {
 	val scheme = palette.colorScheme
-	val tokens = remember(palette, texture) { appSurfaceTokens(palette, texture) }
 	val shape = RoundedCornerShape(12.dp)
 	Box(
 		modifier = modifier
 			.clip(shape)
-			.drawBehind { drawTexturePreview(palette, texture, tokens) }
+			.drawBehind { drawTexturePreview(palette, texture) }
 			.border(
 				width = if (selected) 2.dp else 1.dp,
 				color = if (selected) scheme.primary else scheme.outline.copy(alpha = 0.35f),
@@ -464,40 +317,41 @@ fun AppTexturePreview(
 	)
 }
 
-private fun DrawScope.drawTexturePreview(
-	palette: AppPalette,
-	texture: AppTexture,
-	tokens: AppSurfaceTokens
-) {
+private fun DrawScope.drawTexturePreview(palette: AppPalette, texture: AppTexture) {
 	val scheme = palette.colorScheme
 	val dark = palette.isDark
 	val outerCorner = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-	when (texture) {
-		AppTexture.FLAT -> drawRoundRect(color = scheme.background, cornerRadius = outerCorner)
-		
-		AppTexture.GLASS -> drawRoundRect(
+	if (texture == AppTexture.GLASS) {
+		val top = lerp(
+			scheme.background,
+			palette.gradient[0],
+			if (dark) 0.16f else 0.10f
+		)
+		val bottom = lerp(
+			scheme.background,
+			palette.gradient[1],
+			if (dark) 0.12f else 0.08f
+		)
+		drawRoundRect(
 			brush = Brush.linearGradient(
-				colors = listOf(
-					lerp(scheme.background, palette.gradient[0], if (dark) 0.28f else 0.20f),
-					lerp(scheme.background, palette.gradient[1], if (dark) 0.22f else 0.16f)
-				),
+				colors = listOf(top, scheme.background, bottom),
 				start = Offset.Zero,
 				end = Offset(size.width, size.height)
 			),
 			cornerRadius = outerCorner
 		)
-		
-		AppTexture.EMBOSS -> drawRoundRect(
-			brush = Brush.linearGradient(
-				colors = listOf(
-					lerp(scheme.background, Color.White, if (dark) 0.05f else 0.45f),
-					lerp(scheme.background, Color.Black, if (dark) 0.20f else 0.05f)
-				),
-				start = Offset.Zero,
-				end = Offset(size.width, size.height)
+	} else if (texture == AppTexture.MIST) {
+		val top = lerp(scheme.background, scheme.surfaceVariant, 0.35f)
+		drawRoundRect(
+			brush = Brush.verticalGradient(
+				colors = listOf(top, scheme.background),
+				startY = 0f,
+				endY = size.height
 			),
 			cornerRadius = outerCorner
 		)
+	} else {
+		drawRoundRect(color = scheme.background, cornerRadius = outerCorner)
 	}
 	
 	val insetX = size.width * 0.15f
@@ -508,84 +362,110 @@ private fun DrawScope.drawTexturePreview(
 		(size.height - insetY * 2).coerceAtLeast(1f)
 	)
 	val cardCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-	if (texture == AppTexture.EMBOSS) {
-		drawRoundRect(
-			color = Color.Black.copy(alpha = if (dark) 0.45f else 0.18f),
-			topLeft = Offset(cardTopLeft.x + 1.5.dp.toPx(), cardTopLeft.y + 2.dp.toPx()),
-			size = cardSize,
-			cornerRadius = cardCorner
-		)
-	}
-	drawRoundRect(
-		color = tokens.cardFill,
-		topLeft = cardTopLeft,
-		size = cardSize,
-		cornerRadius = cardCorner
-	)
-	if (texture == AppTexture.GLASS && tokens.glassSheenColors.isNotEmpty()) {
-		drawRoundRect(
-			brush = Brush.linearGradient(
-				colors = tokens.glassSheenColors,
-				start = cardTopLeft,
-				end = Offset(
-					cardTopLeft.x + cardSize.width,
-					cardTopLeft.y + cardSize.height
+
+	when (texture) {
+		AppTexture.FLAT -> {
+			drawRoundRect(
+				color = scheme.surfaceVariant,
+				topLeft = cardTopLeft,
+				size = cardSize,
+				cornerRadius = cardCorner
+			)
+			drawPreviewBorder(flatBorderColor(palette), cardTopLeft, cardSize, cardCorner)
+		}
+
+		AppTexture.GLASS -> {
+			// 以半透明 tint 让 wash 透出，并用极轻颗粒暗示磨砂；不使用白色斜向高光。
+			drawRoundRect(
+				color = glassTint(palette),
+				topLeft = cardTopLeft,
+				size = cardSize,
+				cornerRadius = cardCorner
+			)
+			val grain = if (dark) {
+				Color.White.copy(alpha = 0.10f)
+			} else {
+				Color.Black.copy(alpha = 0.07f)
+			}
+			for (i in 0 until 7) {
+				val fx = 0.22f + ((i * 37) % 60) / 100f
+				val fy = 0.28f + ((i * 53) % 44) / 100f
+				drawCircle(
+					color = grain,
+					radius = 0.7.dp.toPx(),
+					center = Offset(
+						cardTopLeft.x + cardSize.width * fx,
+						cardTopLeft.y + cardSize.height * fy
+					)
 				)
-			),
-			topLeft = cardTopLeft,
-			size = cardSize,
-			cornerRadius = cardCorner
-		)
-	} else if (texture == AppTexture.EMBOSS && tokens.embossOverlayColors.isNotEmpty()) {
-		drawRoundRect(
-			brush = Brush.verticalGradient(
-				colors = tokens.embossOverlayColors,
-				startY = cardTopLeft.y,
-				endY = cardTopLeft.y + cardSize.height
-			),
-			topLeft = cardTopLeft,
-			size = cardSize,
-			cornerRadius = cardCorner
-		)
-	}
-	val strokePx = if (texture == AppTexture.FLAT) 1.dp.toPx() else 1.5.dp.toPx()
-	val half = strokePx / 2f
-	val borderTopLeft = Offset(cardTopLeft.x + half, cardTopLeft.y + half)
-	val borderSize = Size(
-		(cardSize.width - strokePx).coerceAtLeast(0f),
-		(cardSize.height - strokePx).coerceAtLeast(0f)
-	)
-	val borderCorner = CornerRadius(
-		(cardCorner.x - half).coerceAtLeast(0f),
-		(cardCorner.y - half).coerceAtLeast(0f)
-	)
-	if (tokens.borderColors.size > 1) {
-		drawRoundRect(
-			brush = Brush.linearGradient(
-				colors = tokens.borderColors,
-				start = borderTopLeft,
-				end = Offset(
-					borderTopLeft.x + borderSize.width,
-					borderTopLeft.y + borderSize.height
-				)
-			),
-			topLeft = borderTopLeft,
-			size = borderSize,
-			cornerRadius = borderCorner,
-			style = Stroke(strokePx)
-		)
-	} else if (tokens.borderColors.isNotEmpty()) {
-		drawRoundRect(
-			color = tokens.borderColors.first(),
-			topLeft = borderTopLeft,
-			size = borderSize,
-			cornerRadius = borderCorner,
-			style = Stroke(strokePx)
-		)
+			}
+			drawPreviewBorder(glassBorderColor(palette), cardTopLeft, cardSize, cardCorner)
+		}
+
+		AppTexture.MIST -> {
+			// 两层极轻柔和投影，避免暗色白色高光/浮雕感。
+			val shadowColor = Color.Black.copy(alpha = if (dark) 0.28f else 0.10f)
+			drawRoundRect(
+				color = shadowColor,
+				topLeft = Offset(cardTopLeft.x, cardTopLeft.y + 2.dp.toPx()),
+				size = cardSize,
+				cornerRadius = cardCorner
+			)
+			drawRoundRect(
+				color = shadowColor.copy(alpha = shadowColor.alpha * 0.6f),
+				topLeft = Offset(cardTopLeft.x, cardTopLeft.y + 3.5.dp.toPx()),
+				size = cardSize,
+				cornerRadius = cardCorner
+			)
+			drawRoundRect(
+				color = mistCardFill(palette),
+				topLeft = cardTopLeft,
+				size = cardSize,
+				cornerRadius = cardCorner
+			)
+			// 轻微垂直明暗变化，限制在卡片范围内。
+			drawRoundRect(
+				brush = Brush.verticalGradient(
+					colors = mistOverlay(palette),
+					startY = cardTopLeft.y,
+					endY = cardTopLeft.y + cardSize.height
+				),
+				topLeft = cardTopLeft,
+				size = cardSize,
+				cornerRadius = cardCorner
+			)
+			drawPreviewBorder(mistBorderColor(palette), cardTopLeft, cardSize, cardCorner)
+		}
 	}
 }
 
-/** 统一弹窗容器：FLAT 保持原有 Material 默认，GLASS/EMBOSS 使用与质感匹配的容器色。 */
+private fun DrawScope.drawPreviewBorder(
+	borderColor: Color,
+	topLeft: Offset,
+	size: Size,
+	corner: CornerRadius
+) {
+	val strokePx = PreviewBorderWidth.toPx()
+	val half = strokePx / 2f
+	val innerCorner = (corner.x - half).coerceAtLeast(0f)
+	drawRoundRect(
+		color = borderColor,
+		topLeft = Offset(topLeft.x + half, topLeft.y + half),
+		size = Size(
+			(size.width - strokePx).coerceAtLeast(0f),
+			(size.height - strokePx).coerceAtLeast(0f)
+		),
+		cornerRadius = CornerRadius(innerCorner, innerCorner),
+		style = Stroke(strokePx)
+	)
+}
+
+/**
+ * 统一弹窗容器：
+ * - FLAT 保持 Material 默认；
+ * - GLASS / MIST 使用基于当前配色的实色 tonal 容器（surfaceVariant），不混 primaryContainer，
+ *   也不在独立 window 里强行做 Haze 模糊，保证文字对比与稳定。
+ */
 @Composable
 fun AppAlertDialog(
 	onDismissRequest: () -> Unit,
@@ -609,7 +489,6 @@ fun AppAlertDialog(
 			properties = properties
 		)
 	} else {
-		val tokens = remember(palette, texture) { appSurfaceTokens(palette, texture) }
 		AlertDialog(
 			onDismissRequest = onDismissRequest,
 			confirmButton = confirmButton,
@@ -618,7 +497,7 @@ fun AppAlertDialog(
 			title = title,
 			text = text,
 			shape = RoundedCornerShape(28.dp),
-			containerColor = tokens.dialogFill ?: palette.colorScheme.surfaceVariant,
+			containerColor = palette.colorScheme.surfaceVariant,
 			tonalElevation = 0.dp,
 			properties = properties
 		)

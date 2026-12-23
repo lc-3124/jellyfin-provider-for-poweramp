@@ -22,7 +22,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,13 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -80,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -108,13 +100,13 @@ import me.ishan.jellyfin_saf.db.AppDatabase
 import me.ishan.jellyfin_saf.ui.theme.AppAlertDialog
 import me.ishan.jellyfin_saf.ui.theme.AppPalette
 import me.ishan.jellyfin_saf.ui.theme.AppTexture
-import me.ishan.jellyfin_saf.ui.theme.LocalAppTexture
 import me.ishan.jellyfin_saf.ui.theme.AppTexturePreview
 import me.ishan.jellyfin_saf.ui.theme.AppearanceKeys
 import me.ishan.jellyfin_saf.ui.theme.JellyfinSaf
 import me.ishan.jellyfin_saf.ui.theme.appCornerShape
-import me.ishan.jellyfin_saf.ui.theme.appPillShape
 import me.ishan.jellyfin_saf.ui.theme.appCardSurface
+import me.ishan.jellyfin_saf.ui.theme.appStatusSurface
+import me.ishan.jellyfin_saf.ui.theme.appSurfaceShadow
 import me.ishan.jellyfin_saf.ui.theme.resolvePalette
 import me.ishan.jellyfin_saf.ui.theme.resolveTexture
 
@@ -143,7 +135,9 @@ class MainActivity : ComponentActivity() {
 			}
 			var texture by remember {
 				val storedTexture = uiPrefs.getString(AppearanceKeys.TEXTURE, null)
-				if (storedTexture == AppearanceKeys.LEGACY_TEXTURE_EMBOSS || storedTexture == AppearanceKeys.LEGACY_TEXTURE_MIST) {
+				if (storedTexture == AppearanceKeys.LEGACY_TEXTURE_EMBOSS ||
+					storedTexture == AppearanceKeys.LEGACY_TEXTURE_MIST
+				) {
 					// 旧版「浮雕 / 雾面」自动迁移为「纸感」并落盘，避免反复读取旧值。
 					uiPrefs.edit()
 						.putString(AppearanceKeys.TEXTURE, AppTexture.PAPER.id)
@@ -425,183 +419,187 @@ fun JellyfinSettings(
 	Column(
 		modifier = modifier
 			.fillMaxSize()
-			.padding(horizontal = 20.dp)
-			.padding(top = 10.dp, bottom = 28.dp)
+			.padding(horizontal = 16.dp, vertical = 8.dp)
 			.verticalScroll(rememberScrollState()),
-		horizontalAlignment = Alignment.Start,
+		horizontalAlignment = Alignment.CenterHorizontally,
 		verticalArrangement = Arrangement.Top
 	) {
 		Row(
 			modifier = Modifier
 				.fillMaxWidth()
-				.padding(bottom = 10.dp),
+				.padding(top = 2.dp, bottom = 2.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
 			FitTitle(
 				text = t.brand,
 				modifier = Modifier
 					.weight(1f)
-					.padding(end = 10.dp)
+					.padding(end = 8.dp)
 			)
 			IconButton(
 				onClick = { showInfo = true },
-				modifier = Modifier
-					.size(48.dp)
-					.clip(appPillShape())
-					.background(MaterialTheme.colorScheme.surfaceVariant)
+				modifier = Modifier.size(48.dp)
 			) {
 				Icon(
 					imageVector = Icons.Filled.Info,
 					contentDescription = t.about,
-					tint = MaterialTheme.colorScheme.onSurface
+					tint = MaterialTheme.colorScheme.primary
 				)
 			}
 		}
 		
 		if (isAuthenticated) {
-			Column(
+			val statusScrimTop = if (palette.isDark) 0.32f else 0.42f
+			val statusScrimBottom = if (palette.isDark) 0.44f else 0.52f
+			Card(
 				modifier = Modifier
 					.fillMaxWidth()
-					.appCardSurface(cornerRadius = 24.dp)
-					.padding(horizontal = 16.dp, vertical = 16.dp)
+					.appSurfaceShadow(cornerRadius = 24.dp),
+				shape = appCornerShape(24.dp),
+				colors = CardDefaults.cardColors(containerColor = Color.Transparent)
 			) {
-				Row(verticalAlignment = Alignment.CenterVertically) {
-					IconBadge(
-						icon = Icons.Filled.CheckCircle,
-						tint = MaterialTheme.colorScheme.primary,
-						size = 44.dp
-					)
-					Spacer(modifier = Modifier.width(14.dp))
-					Column(modifier = Modifier.weight(1f)) {
-						Text(
-							text = t.connected,
-							style = MaterialTheme.typography.titleLarge,
-							fontWeight = FontWeight.Bold,
-							color = MaterialTheme.colorScheme.onSurface
-						)
-						Text(
-							text = "${t.user}: ${manager.getUsername()}",
-							style = MaterialTheme.typography.bodyMedium,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-							maxLines = 1,
-							overflow = TextOverflow.Ellipsis,
-							modifier = Modifier.padding(top = 2.dp)
-						)
-						Text(
-							text = manager.getUrl(),
-							style = MaterialTheme.typography.bodySmall,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-							maxLines = 1,
-							overflow = TextOverflow.Ellipsis
-						)
-					}
-				}
-				Spacer(modifier = Modifier.height(14.dp))
-				Row(
-					modifier = Modifier.fillMaxWidth(),
-					horizontalArrangement = Arrangement.spacedBy(10.dp)
-				) {
-					Button(
-						onClick = {
-							isTestingLatency = true
-							latencyFailed = false
-							scope.launch {
-								val ms = manager.measureLatency()
-								isTestingLatency = false
-								latencyMs = ms
-								latencyFailed = ms == null
-								Toast.makeText(
-									context,
-									if (ms == null) t.offline else t.latencyToast(ms),
-									Toast.LENGTH_SHORT
-								).show()
-							}
-						},
-						enabled = !isTestingLatency,
-						shape = appCornerShape(14.dp),
-						modifier = Modifier
-							.weight(1f)
-							.height(44.dp),
-						contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-					) {
-						if (isTestingLatency) {
-							CircularProgressIndicator(
-								modifier = Modifier.size(16.dp),
-								strokeWidth = 2.dp,
-								color = MaterialTheme.colorScheme.onPrimary
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.background(Brush.linearGradient(palette.gradient))
+						.background(
+							Brush.verticalGradient(
+								listOf(
+									Color.Black.copy(alpha = statusScrimTop),
+									Color.Black.copy(alpha = statusScrimBottom)
+								)
 							)
-						} else {
-							Text(t.speedTest, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+						)
+						.appStatusSurface(cornerRadius = 24.dp)
+						.padding(horizontal = 16.dp, vertical = 12.dp)
+				) {
+					Row(verticalAlignment = Alignment.Top) {
+						Column(modifier = Modifier.weight(1f)) {
+							Text(
+								text = "✓ " + t.connected,
+								style = MaterialTheme.typography.titleLarge,
+								fontWeight = FontWeight.SemiBold,
+								color = Color.White
+							)
+							Text(
+								text = "${t.user}: ${manager.getUsername()}",
+								style = MaterialTheme.typography.bodyMedium,
+								color = Color.White,
+								modifier = Modifier.padding(top = 4.dp)
+							)
+							Text(
+								text = manager.getUrl(),
+								style = MaterialTheme.typography.bodySmall,
+								color = Color.White
+							)
 						}
-					}
-					Button(
-						onClick = {
-							scope.launch {
-								manager.logout()
-								// 不在 SharedPreferences 里留明文密码
-								manager.clearStoredPassword()
-								password = ""
-								latencyMs = null
-								latencyFailed = false
-								statsState = LibraryStatsState()
-								statsRefreshNonce = 0
-								isAuthenticated = false
+						
+						Column(horizontalAlignment = Alignment.End) {
+							TextButton(
+								onClick = {
+									scope.launch {
+										manager.logout()
+										// 不在 SharedPreferences 里留明文密码
+										manager.clearStoredPassword()
+										password = ""
+										latencyMs = null
+										latencyFailed = false
+										statsState = LibraryStatsState()
+										statsRefreshNonce = 0
+										isAuthenticated = false
+									}
+								},
+								contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+							) {
+								Text(
+									text = t.logout,
+									style = MaterialTheme.typography.labelLarge,
+									color = Color.White
+								)
 							}
-						},
-						shape = appCornerShape(14.dp),
-						colors = ButtonDefaults.buttonColors(
-							containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-							contentColor = MaterialTheme.colorScheme.onSurface
-						),
-						modifier = Modifier
-							.weight(1f)
-							.height(44.dp),
-						contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-					) {
-						Text(t.logout, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+							OutlinedButton(
+								onClick = {
+									isTestingLatency = true
+									latencyFailed = false
+									scope.launch {
+										val ms = manager.measureLatency()
+										isTestingLatency = false
+										latencyMs = ms
+										latencyFailed = ms == null
+										Toast.makeText(
+											context,
+											if (ms == null) t.offline else t.latencyToast(ms),
+											Toast.LENGTH_SHORT
+										).show()
+									}
+								},
+								enabled = !isTestingLatency,
+								contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+								border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+								colors = ButtonDefaults.outlinedButtonColors(
+									contentColor = Color.White
+								)
+							) {
+								if (isTestingLatency) {
+									CircularProgressIndicator(
+										modifier = Modifier.size(12.dp),
+										strokeWidth = 2.dp,
+										color = Color.White
+									)
+								} else {
+									Text(t.speedTest, style = MaterialTheme.typography.labelMedium)
+								}
+							}
+
+						}
 					}
 				}
 			}
 		} else {
-			val fieldShape = appCornerShape(16.dp)
 			OutlinedTextField(
 				value = url,
 				onValueChange = { url = it },
 				label = { Text(t.urlLabel) },
 				placeholder = { Text("https://jellyfin.example.com") },
 				modifier = Modifier.fillMaxWidth(),
-				shape = fieldShape,
 				singleLine = true
 			)
-			Spacer(modifier = Modifier.height(10.dp))
+			
+			Spacer(modifier = Modifier.height(6.dp))
+			
 			OutlinedTextField(
 				value = username,
 				onValueChange = { username = it },
 				label = { Text(t.usernameLabel) },
 				modifier = Modifier.fillMaxWidth(),
-				shape = fieldShape,
 				singleLine = true
 			)
-			Spacer(modifier = Modifier.height(10.dp))
+			
+			Spacer(modifier = Modifier.height(6.dp))
+			
 			OutlinedTextField(
 				value = password,
 				onValueChange = { password = it },
 				label = { Text(t.passwordLabel) },
 				modifier = Modifier.fillMaxWidth(),
-				shape = fieldShape,
 				visualTransformation = PasswordVisualTransformation(),
 				singleLine = true
 			)
-			Spacer(modifier = Modifier.height(18.dp))
+			
+			Spacer(modifier = Modifier.height(14.dp))
+			
 			Button(
 				onClick = {
 					isLoading = true
 					manager.updateCredentials(url, username, password)
+					
 					scope.launch {
 						val success = manager.login()
 						isLoading = false
+						
 						if (success) {
 							isAuthenticated = true
+							
 							context.contentResolver.notifyChange(
 								DocumentsContract.buildRootsUri(
 									context.applicationContext.getString(
@@ -609,9 +607,11 @@ fun JellyfinSettings(
 									)
 								), null
 							)
+							
 							Toast.makeText(
 								context, t.loginSuccess, Toast.LENGTH_SHORT
 							).show()
+							
 							performScan(JellyfinClientManager.ScanMode.AUTO)
 						} else {
 							Toast.makeText(
@@ -621,16 +621,11 @@ fun JellyfinSettings(
 					}
 				},
 				enabled = !isLoading && url.isNotBlank() && username.isNotBlank(),
-				shape = appCornerShape(16.dp),
-				modifier = Modifier
-					.fillMaxWidth()
-					.height(50.dp)
+				modifier = Modifier.fillMaxWidth()
 			) {
 				if (isLoading) {
 					CircularProgressIndicator(
-						modifier = Modifier.size(20.dp),
-						strokeWidth = 2.dp,
-						color = MaterialTheme.colorScheme.onPrimary
+						modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary
 					)
 					Spacer(modifier = Modifier.width(8.dp))
 					Text(t.connecting)
@@ -638,39 +633,36 @@ fun JellyfinSettings(
 					Text(t.saveLogin)
 				}
 			}
-			Spacer(modifier = Modifier.height(10.dp))
+			
+			Spacer(modifier = Modifier.height(6.dp))
+			
 			OutlinedButton(
 				onClick = {
 					isLoading = true
 					scope.launch {
 						val success = manager.testConnection()
 						isLoading = false
+						
 						Toast.makeText(
 							context,
 							if (success) t.connOk else t.connFail,
 							Toast.LENGTH_SHORT
 						).show()
 					}
-				},
-				enabled = !isLoading && url.isNotBlank(),
-				shape = appCornerShape(16.dp),
-				modifier = Modifier
-					.fillMaxWidth()
-					.height(48.dp)
+				}, enabled = !isLoading && url.isNotBlank(), modifier = Modifier.fillMaxWidth()
 			) {
 				Text(t.testConnection)
 			}
 		}
 		
-		Spacer(modifier = Modifier.height(22.dp))
+		SubtleDivider(modifier = Modifier.padding(vertical = 12.dp))
+
 		SectionLabel(text = t.librarySection)
-		
-		val statsDisplay = resolveLibraryStatsDisplay(statsState)
-		if (isAuthenticated && statsDisplay.error != null) {
-			StatsNotificationCard(
+
+		if (isAuthenticated) {
+			LibraryStatsRow(
 				t = t,
-				display = statsDisplay,
-				error = statsDisplay.error,
+				state = statsState,
 				onRefresh = requestStatsRefresh,
 				onRelogin = {
 					scope.launch {
@@ -681,36 +673,27 @@ fun JellyfinSettings(
 					}
 				}
 			)
-			Spacer(modifier = Modifier.height(10.dp))
-		}
-		GroupCard {
-			if (isAuthenticated && (statsDisplay.serverStats != null || statsDisplay.loading || statsDisplay.error == null)) {
-				LibraryStatsRow(
-					t = t,
-					state = statsState,
-					onRefresh = requestStatsRefresh
-				)
-				SettingsDivider()
-			}
-			SettingsRow(
-				icon = Icons.Filled.Refresh,
-				title = t.scanLibrary,
-				subtitle = "${t.scanFull} · ${t.scanIncrementalOnly}",
-				enabled = !isScanning && !isEvicting && isAuthenticated,
-				busy = isScanning,
-				progress = scanProgress,
-				onClick = { showScanDialog = true }
-			)
 		}
 		
-		Spacer(modifier = Modifier.height(24.dp))
+		// 扫描入口：点开弹窗选全量 / 增量
+		EntryCard(
+			title = t.scanLibrary,
+			enabled = !isScanning && !isEvicting && isAuthenticated,
+			busy = isScanning,
+			progress = scanProgress,
+			onClick = { showScanDialog = true }
+		)
+		
+		Spacer(modifier = Modifier.height(14.dp))
+		
 		SectionLabel(text = t.audioCacheSection)
 		Text(
 			text = t.audioQuality,
 			style = MaterialTheme.typography.titleSmall,
 			color = MaterialTheme.colorScheme.onSurface,
-			modifier = Modifier.padding(bottom = 8.dp)
+			modifier = Modifier.align(Alignment.Start)
 		)
+		Spacer(modifier = Modifier.height(6.dp))
 		Row(
 			modifier = Modifier.fillMaxWidth(),
 			horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -722,32 +705,26 @@ fun JellyfinSettings(
 					AudioQuality.MEDIUM -> t.medium
 					AudioQuality.LOW -> t.low
 				}
-				val shape = appPillShape()
-				Button(
-					onClick = {
-						quality = option
-						manager.setQuality(option)
-					},
-					modifier = Modifier
-						.weight(1f)
-						.height(42.dp)
-						.then(
-							if (selected) Modifier else Modifier.border(
-								1.dp,
-								MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
-								shape
-							)
-						),
-					shape = shape,
-					colors = ButtonDefaults.buttonColors(
-						containerColor = if (selected) MaterialTheme.colorScheme.primary
-						else MaterialTheme.colorScheme.surfaceVariant,
-						contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
-						else MaterialTheme.colorScheme.onSurface
-					),
-					contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-				) {
-					Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+				val onClick = {
+					quality = option
+					manager.setQuality(option)
+				}
+				if (selected) {
+					Button(
+						onClick = onClick,
+						modifier = Modifier.weight(1f),
+						contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+					) {
+						Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+					}
+				} else {
+					OutlinedButton(
+						onClick = onClick,
+						modifier = Modifier.weight(1f),
+						contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+					) {
+						Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+					}
 				}
 			}
 		}
@@ -759,22 +736,22 @@ fun JellyfinSettings(
 			},
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
-			modifier = Modifier.padding(top = 6.dp)
+			modifier = Modifier
+				.align(Alignment.Start)
+				.padding(top = 4.dp)
 		)
 		
-		Spacer(modifier = Modifier.height(14.dp))
+		Spacer(modifier = Modifier.height(6.dp))
+		
 		Row(
 			modifier = Modifier
 				.fillMaxWidth()
-				.appCardSurface(cornerRadius = 18.dp)
-				.padding(horizontal = 16.dp, vertical = 12.dp),
+				.padding(top = 4.dp),
 			verticalAlignment = Alignment.CenterVertically
 		) {
 			Text(
 				text = t.maxCacheSize,
 				style = MaterialTheme.typography.bodyMedium,
-				fontWeight = FontWeight.SemiBold,
-				color = MaterialTheme.colorScheme.onSurface,
 				modifier = Modifier.weight(1f)
 			)
 			BasicTextField(
@@ -790,22 +767,22 @@ fun JellyfinSettings(
 				},
 				singleLine = true,
 				textStyle = MaterialTheme.typography.bodyMedium.copy(
-					color = MaterialTheme.colorScheme.onSurface,
-					textAlign = TextAlign.End
+					color = MaterialTheme.colorScheme.onSurface
 				),
 				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
 				modifier = Modifier
-					.width(110.dp)
+					.width(150.dp)
 					.border(
 						1.dp,
-						MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-						appCornerShape(12.dp)
+						MaterialTheme.colorScheme.outline,
+						RoundedCornerShape(10.dp)
 					)
-					.padding(horizontal = 12.dp, vertical = 10.dp)
+					.padding(horizontal = 12.dp, vertical = 9.dp)
 			)
 		}
 		
-		Spacer(modifier = Modifier.height(12.dp))
+		Spacer(modifier = Modifier.height(10.dp))
+		
 		cacheBreakdown?.let { breakdown ->
 			CacheStatsTable(
 				t = t,
@@ -819,7 +796,9 @@ fun JellyfinSettings(
 			color = MaterialTheme.colorScheme.onSurfaceVariant
 		)
 		
-		Spacer(modifier = Modifier.height(12.dp))
+		Spacer(modifier = Modifier.height(6.dp))
+		
+		// Complete partially downloaded tracks
 		Button(
 			onClick = {
 				isCompleting = true
@@ -844,51 +823,50 @@ fun JellyfinSettings(
 					).show()
 				}
 			},
-			modifier = Modifier
-				.fillMaxWidth()
-				.height(48.dp),
-			shape = appCornerShape(16.dp),
+			modifier = Modifier.fillMaxWidth(),
 			enabled = !isCompleting && !isEvicting && !isSyncing && isAuthenticated,
-			colors = ButtonDefaults.buttonColors(
-				containerColor = MaterialTheme.colorScheme.primary,
-				contentColor = MaterialTheme.colorScheme.onPrimary
-			)
+			colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
 		) {
 			if (isCompleting) {
 				CircularProgressIndicator(
-					modifier = Modifier.size(20.dp),
-					strokeWidth = 2.dp,
-					color = MaterialTheme.colorScheme.onPrimary
+					modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary
 				)
 				Spacer(modifier = Modifier.width(8.dp))
-				Text(completeProgress.ifBlank { t.completingShort }, maxLines = 1)
+				Text(
+					completeProgress.ifBlank { t.completingShort },
+					maxLines = 1
+				)
 			} else {
 				Text(t.completePartial)
 			}
 		}
 		
-		Spacer(modifier = Modifier.height(24.dp))
+		Spacer(modifier = Modifier.height(14.dp))
+
 		SectionLabel(text = t.maintenanceSection)
-		GroupCard {
-			SettingsRow(
-				icon = Icons.Filled.Star,
-				title = t.syncLikes,
-				subtitle = t.pushDesc,
-				enabled = !isSyncing && !isPlanningPush && isAuthenticated,
-				busy = isSyncing || isPlanningPush,
-				progress = syncProgress.ifBlank { t.syncing },
-				onClick = { showSyncDialog = true }
-			)
-			SettingsDivider()
-			SettingsRow(
-				icon = Icons.Filled.Delete,
-				title = t.delete,
-				danger = true,
-				enabled = !isEvicting && !isDeletingQuality,
-				onClick = { showDeleteDialog = true }
-			)
-		}
+
+		// 同步点赞：点开弹窗选推送 / 拉取
+		EntryCard(
+			title = t.syncLikes,
+			enabled = !isSyncing && !isPlanningPush && isAuthenticated,
+			busy = isSyncing || isPlanningPush,
+			progress = syncProgress.ifBlank { t.syncing },
+			onClick = { showSyncDialog = true }
+		)
+		
+		Spacer(modifier = Modifier.height(6.dp))
+		
+		// 破坏性操作：点开弹窗
+		EntryCard(
+			title = t.delete,
+			enabled = !isEvicting && !isDeletingQuality,
+			busy = false,
+			progress = "",
+			danger = true,
+			onClick = { showDeleteDialog = true }
+		)
 	}
+	
 	if (showScanDialog) {
 		AppAlertDialog(
 			onDismissRequest = { showScanDialog = false },
@@ -1298,10 +1276,10 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 		text = text,
 		style = MaterialTheme.typography.labelLarge,
 		fontWeight = FontWeight.SemiBold,
-		color = MaterialTheme.colorScheme.onSurfaceVariant,
+		color = MaterialTheme.colorScheme.primary,
 		modifier = modifier
 			.fillMaxWidth()
-			.padding(top = 4.dp, bottom = 8.dp)
+			.padding(top = 2.dp, bottom = 6.dp)
 	)
 }
 
@@ -1315,141 +1293,70 @@ private fun SubtleDivider(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsDivider() {
-	val paper = LocalAppTexture.current == AppTexture.PAPER
-	HorizontalDivider(
-		modifier = Modifier.padding(start = 70.dp, end = 16.dp),
-		thickness = 1.dp,
-		color = if (paper) {
-			MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-		} else {
-			MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
-		}
-	)
-}
-
-@Composable
-private fun GroupCard(
-	modifier: Modifier = Modifier,
-	content: @Composable ColumnScope.() -> Unit
-) {
-	Column(
-		modifier = modifier
-			.fillMaxWidth()
-			.appCardSurface(cornerRadius = 22.dp),
-		content = content
-	)
-}
-
-@Composable
-private fun IconBadge(
-	icon: ImageVector,
-	tint: Color,
-	size: androidx.compose.ui.unit.Dp = 40.dp
-) {
-	val texture = LocalAppTexture.current
-	val scheme = MaterialTheme.colorScheme
-	val shape = if (texture == AppTexture.PAPER) RoundedCornerShape(8.dp) else CircleShape
-	val boxModifier = Modifier
-		.size(size)
-		.clip(shape)
-		.background(
-			when (texture) {
-				AppTexture.PAPER -> Color.Transparent
-				else -> tint.copy(alpha = 0.16f)
-			}
-		)
-		.then(
-			when (texture) {
-				AppTexture.PAPER -> Modifier.border(
-					1.4.dp,
-					scheme.onSurface.copy(alpha = 0.72f),
-					shape
-				)
-				AppTexture.GLASS -> Modifier.border(
-					1.dp,
-					scheme.outline.copy(alpha = 0.38f),
-					shape
-				)
-				else -> Modifier
-			}
-		)
-	Box(modifier = boxModifier, contentAlignment = Alignment.Center) {
-		Icon(
-			imageVector = icon,
-			contentDescription = null,
-			tint = if (texture == AppTexture.PAPER) scheme.onSurface else tint,
-			modifier = Modifier.size(size * 0.5f)
-		)
-	}
-}
-
-@Composable
-private fun SettingsRow(
-	icon: ImageVector,
+private fun EntryCard(
 	title: String,
-	subtitle: String? = null,
 	enabled: Boolean = true,
 	busy: Boolean = false,
 	progress: String = "",
 	danger: Boolean = false,
-	onClick: (() -> Unit)? = null,
-	trailing: (@Composable () -> Unit)? = null
+	onClick: () -> Unit
 ) {
-	val scheme = MaterialTheme.colorScheme
 	val contentAlpha = if (enabled || busy) 1f else 0.45f
-	val click = onClick
-	val rowModifier = Modifier
-		.fillMaxWidth()
-		.then(
-			if (click != null) {
-				Modifier.clickable(enabled = enabled, role = Role.Button, onClick = click)
-			} else {
-				Modifier
-			}
-		)
-		.padding(horizontal = 16.dp, vertical = 14.dp)
-		.alpha(contentAlpha)
-	Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
-		IconBadge(icon = icon, tint = if (danger) scheme.error else scheme.primary)
-		Spacer(modifier = Modifier.width(14.dp))
-		Column(modifier = Modifier.weight(1f)) {
-			Text(
-				text = title,
-				style = MaterialTheme.typography.titleMedium,
-				fontWeight = FontWeight.SemiBold,
-				color = if (danger) scheme.error else scheme.onSurface,
-				maxLines = 2,
-				overflow = TextOverflow.Ellipsis
-			)
-			val sub = if (busy && progress.isNotBlank()) progress else subtitle
-			if (!sub.isNullOrBlank()) {
+	Card(
+		modifier = Modifier
+			.fillMaxWidth()
+			.appCardSurface(cornerRadius = 16.dp),
+		shape = appCornerShape(16.dp),
+		colors = CardDefaults.cardColors(
+			containerColor = Color.Transparent,
+			contentColor = MaterialTheme.colorScheme.onSurface
+		),
+		elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+	) {
+		Column(modifier = Modifier.animateContentSize()) {
+			Row(
+				modifier = Modifier
+					.fillMaxWidth()
+					.clickable(
+						enabled = enabled,
+						role = Role.Button,
+						onClick = onClick
+					)
+					.padding(horizontal = 16.dp, vertical = 9.dp)
+					.alpha(contentAlpha),
+				verticalAlignment = Alignment.CenterVertically
+			) {
 				Text(
-					text = sub,
+					text = title,
+					style = MaterialTheme.typography.titleMedium,
+					fontWeight = FontWeight.SemiBold,
+					color = if (danger) MaterialTheme.colorScheme.error
+					else MaterialTheme.colorScheme.onSurface
+				)
+				Spacer(modifier = Modifier.weight(1f))
+				if (busy) {
+					CircularProgressIndicator(
+						modifier = Modifier.size(18.dp),
+						strokeWidth = 2.dp
+					)
+				} else {
+					Icon(
+						imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						contentDescription = null,
+						tint = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.size(20.dp)
+					)
+				}
+			}
+			AnimatedVisibility(visible = busy && progress.isNotBlank()) {
+				Text(
+					text = progress,
 					style = MaterialTheme.typography.bodySmall,
-					color = scheme.onSurfaceVariant,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
 					maxLines = 2,
-					overflow = TextOverflow.Ellipsis,
-					modifier = Modifier.padding(top = 2.dp)
+					modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 9.dp)
 				)
 			}
-		}
-		if (busy) {
-			Spacer(modifier = Modifier.width(8.dp))
-			CircularProgressIndicator(
-				modifier = Modifier.size(18.dp),
-				strokeWidth = 2.dp,
-				color = scheme.primary
-			)
-		} else if (trailing != null) {
-			trailing()
-		} else if (click != null) {
-			Icon(
-				imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-				contentDescription = null,
-				tint = scheme.onSurfaceVariant,
-				modifier = Modifier.size(22.dp)
-			)
 		}
 	}
 }
@@ -1509,78 +1416,107 @@ private fun formatFreedBytes(bytes: Long): String {
 private fun LibraryStatsRow(
 	t: UiStrings,
 	state: LibraryStatsState,
-	onRefresh: () -> Unit
-) {
-	val display = resolveLibraryStatsDisplay(state)
-	val server = display.serverStats
-	val title = if (server != null) {
-		t.libraryStats(server.albums, server.tracks)
-	} else {
-		t.fetchingStats
-	}
-	val subtitle = display.localStats?.let { t.localLibraryStats(it.albums, it.tracks) }
-	SettingsRow(
-		icon = Icons.AutoMirrored.Filled.List,
-		title = title,
-		subtitle = subtitle,
-		trailing = {
-			if (display.loading) {
-				CircularProgressIndicator(
-					modifier = Modifier.size(18.dp),
-					strokeWidth = 2.dp,
-					color = MaterialTheme.colorScheme.onSurfaceVariant
-				)
-			} else {
-				IconButton(onClick = onRefresh, modifier = Modifier.size(40.dp)) {
-					Icon(
-						imageVector = Icons.Filled.Refresh,
-						contentDescription = t.libraryStatsRefresh,
-						tint = MaterialTheme.colorScheme.onSurfaceVariant,
-						modifier = Modifier.size(20.dp)
-					)
-				}
-			}
-		}
-	)
-}
-
-@Composable
-private fun StatsNotificationCard(
-	t: UiStrings,
-	display: LibraryStatsDisplay,
-	error: LibraryStatsError,
 	onRefresh: () -> Unit,
 	onRelogin: () -> Unit
 ) {
-	val message = if (display.serverStats != null) {
-		t.libraryStatsStale(statsErrorText(t, error))
-	} else {
-		t.libraryStatsFailed(statsErrorText(t, error))
-	}
-	val localText = if (display.serverStats == null) {
-		display.localStats?.let { t.localLibraryStats(it.albums, it.tracks) }
-	} else {
-		null
-	}
-	val isAuth = error.isAuthError()
+	val display = resolveLibraryStatsDisplay(state)
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
-			.appCardSurface(cornerRadius = 22.dp)
-			.padding(horizontal = 16.dp, vertical = 14.dp)
+			.padding(bottom = 8.dp)
 	) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
-			IconBadge(icon = Icons.Filled.Warning, tint = MaterialTheme.colorScheme.error)
-			Spacer(modifier = Modifier.width(12.dp))
-			Column(modifier = Modifier.weight(1f)) {
-				Text(
-					text = message,
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurface
-				)
-				if (localText != null) {
+		val serverStats = display.serverStats
+		when {
+			serverStats != null -> {
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					verticalAlignment = Alignment.CenterVertically
+				) {
 					Text(
-						text = localText,
+						text = t.libraryStats(serverStats.albums, serverStats.tracks),
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.weight(1f)
+					)
+					if (display.loading) {
+						CircularProgressIndicator(
+							modifier = Modifier.size(14.dp),
+							strokeWidth = 2.dp,
+							color = MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					} else {
+						IconButton(
+							onClick = onRefresh,
+							modifier = Modifier.size(28.dp)
+						) {
+							Icon(
+								imageVector = Icons.Filled.Refresh,
+								contentDescription = t.libraryStatsRefresh,
+								tint = MaterialTheme.colorScheme.onSurfaceVariant,
+								modifier = Modifier.size(18.dp)
+							)
+						}
+					}
+				}
+				display.error?.let { error ->
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Text(
+							text = t.libraryStatsStale(statsErrorText(t, error)),
+							style = MaterialTheme.typography.bodySmall,
+							color = MaterialTheme.colorScheme.error,
+							modifier = Modifier.weight(1f)
+						)
+						StatsActionButton(
+							label = if (error.isAuthError()) t.relogin else t.retry,
+							enabled = !display.loading,
+							onClick = if (error.isAuthError()) onRelogin else onRefresh
+						)
+					}
+				}
+			}
+			
+			display.loading -> {
+				Text(
+					text = t.fetchingStats,
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.align(Alignment.Start)
+				)
+			}
+			
+			else -> {
+				val error = display.error
+				if (error != null) {
+					Row(
+						modifier = Modifier.fillMaxWidth(),
+						verticalAlignment = Alignment.CenterVertically
+					) {
+						Text(
+							text = t.libraryStatsFailed(statsErrorText(t, error)),
+							style = MaterialTheme.typography.bodyMedium,
+							color = MaterialTheme.colorScheme.error,
+							modifier = Modifier.weight(1f)
+						)
+						StatsActionButton(
+							label = if (error.isAuthError()) t.relogin else t.retry,
+							enabled = true,
+							onClick = if (error.isAuthError()) onRelogin else onRefresh
+						)
+					}
+				} else {
+					Text(
+						text = t.fetchingStats,
+						style = MaterialTheme.typography.bodyMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.align(Alignment.Start)
+					)
+				}
+				display.localStats?.let { local ->
+					Text(
+						text = t.localLibraryStats(local.albums, local.tracks),
 						style = MaterialTheme.typography.bodySmall,
 						color = MaterialTheme.colorScheme.onSurfaceVariant,
 						modifier = Modifier.padding(top = 2.dp)
@@ -1588,24 +1524,17 @@ private fun StatsNotificationCard(
 				}
 			}
 		}
-		Spacer(modifier = Modifier.height(10.dp))
-		Row(
-			modifier = Modifier.fillMaxWidth(),
-			horizontalArrangement = Arrangement.End
-		) {
-			Button(
-				onClick = if (isAuth) onRelogin else onRefresh,
-				enabled = !display.loading,
-				shape = appCornerShape(12.dp),
-				modifier = Modifier.height(40.dp),
-				contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
-			) {
-				Text(
-					text = if (isAuth) t.relogin else t.retry,
-					style = MaterialTheme.typography.labelLarge
-				)
-			}
-		}
+	}
+}
+
+@Composable
+private fun StatsActionButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+	TextButton(
+		onClick = onClick,
+		enabled = enabled,
+		contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+	) {
+		Text(label, style = MaterialTheme.typography.labelLarge)
 	}
 }
 
@@ -1632,20 +1561,27 @@ private fun CacheStatsTable(
 	val songs = breakdown.completeSongsNum + breakdown.partialSongsNum
 	val numberStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
 	val bodyNumberStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-	Column(
+	Card(
 		modifier = Modifier
 			.fillMaxWidth()
-			.appCardSurface(cornerRadius = 22.dp)
+			.appCardSurface(cornerRadius = 16.dp)
 			.clickable(
 				onClickLabel = t.refreshStats,
 				role = Role.Button,
 				onClick = onRefresh
-			)
+			),
+		shape = appCornerShape(16.dp),
+		colors = CardDefaults.cardColors(
+			containerColor = Color.Transparent,
+			contentColor = MaterialTheme.colorScheme.onSurface
+		),
+		elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
 	) {
+		Column {
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 14.dp, vertical = 12.dp),
+					.padding(horizontal = 14.dp, vertical = 9.dp),
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				Text(
@@ -1665,7 +1601,7 @@ private fun CacheStatsTable(
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 8.dp, vertical = 10.dp)
+					.padding(horizontal = 8.dp, vertical = 7.dp)
 			) {
 				listOf(AudioQuality.LOSSLESS, AudioQuality.MEDIUM, AudioQuality.LOW).forEach { q ->
 					Column(
@@ -1698,7 +1634,7 @@ private fun CacheStatsTable(
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 14.dp, vertical = 10.dp),
+					.padding(horizontal = 14.dp, vertical = 7.dp),
 				verticalAlignment = Alignment.CenterVertically
 			) {
 				Row(
@@ -1734,7 +1670,7 @@ private fun CacheStatsTable(
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 14.dp, vertical = 10.dp)
+					.padding(horizontal = 14.dp, vertical = 7.dp)
 			) {
 				Text(
 					text = "${t.artwork} ${formatMb(breakdown.albumArtsSize)}",
@@ -1748,6 +1684,7 @@ private fun CacheStatsTable(
 					color = MaterialTheme.colorScheme.onSurfaceVariant
 				)
 			}
+		}
 	}
 }
 

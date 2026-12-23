@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -326,6 +327,37 @@ fun Modifier.appCardSurface(
 					drawRoundedBorder(borderColor, 1.dp, corner)
 				}
 		}
+	}
+}
+
+/** 连接状态渐变卡的外层投影（旧布局兼容）：纯净无投影，玻璃/纸感给轻投影。 */
+@Composable
+fun Modifier.appSurfaceShadow(cornerRadius: Dp = 24.dp): Modifier {
+	val texture = LocalAppTexture.current
+	if (texture == AppTexture.FLAT) return this
+	val shape = RoundedCornerShape(mappedCorner(texture, cornerRadius))
+	return if (LocalAppPalette.current.isDark) {
+		this
+	} else {
+		this.shadow(elevation = if (texture == AppTexture.PAPER) 3.dp else 1.dp, shape = shape, clip = false)
+	}
+}
+
+/** 连接状态渐变卡的内层描边（旧布局兼容）：玻璃=渐变亮边，纸感=墨色粗边，纯净=无。 */
+@Composable
+fun Modifier.appStatusSurface(cornerRadius: Dp = 24.dp): Modifier {
+	val palette = LocalAppPalette.current
+	val texture = LocalAppTexture.current
+	if (texture == AppTexture.FLAT) return this
+	val shape = RoundedCornerShape(mappedCorner(texture, cornerRadius))
+	return when (texture) {
+		AppTexture.GLASS -> this.border(1.dp, glassRimBrush(palette), shape)
+		AppTexture.PAPER -> this.border(
+			1.6.dp,
+			paperInk(palette).copy(alpha = if (palette.isDark) 0.62f else 0.84f),
+			shape
+		)
+		AppTexture.FLAT -> this
 	}
 }
 

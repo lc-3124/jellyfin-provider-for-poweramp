@@ -108,6 +108,7 @@ import me.ishan.jellyfin_saf.db.AppDatabase
 import me.ishan.jellyfin_saf.ui.theme.AppAlertDialog
 import me.ishan.jellyfin_saf.ui.theme.AppPalette
 import me.ishan.jellyfin_saf.ui.theme.AppTexture
+import me.ishan.jellyfin_saf.ui.theme.LocalAppPalette
 import me.ishan.jellyfin_saf.ui.theme.LocalAppTexture
 import me.ishan.jellyfin_saf.ui.theme.AppTexturePreview
 import me.ishan.jellyfin_saf.ui.theme.AppearanceKeys
@@ -115,6 +116,9 @@ import me.ishan.jellyfin_saf.ui.theme.JellyfinSaf
 import me.ishan.jellyfin_saf.ui.theme.appCornerShape
 import me.ishan.jellyfin_saf.ui.theme.appRaisedSurface
 import me.ishan.jellyfin_saf.ui.theme.appWellSurface
+import me.ishan.jellyfin_saf.ui.theme.embossSecondaryFill
+import me.ishan.jellyfin_saf.ui.theme.embossSelectionContent
+import me.ishan.jellyfin_saf.ui.theme.embossSelectionFill
 import me.ishan.jellyfin_saf.ui.theme.appCardSurface
 import me.ishan.jellyfin_saf.ui.theme.appStatusSurface
 import me.ishan.jellyfin_saf.ui.theme.appSurfaceShadow
@@ -803,10 +807,10 @@ fun JellyfinSettings(
 					val surfaceModifier = when {
 						selected && pressed -> Modifier.appWellSurface(
 							cornerRadius = 20.dp,
-							fillColor = MaterialTheme.colorScheme.primary
+							fillColor = embossSelectionFill(palette)
 						)
 						selected -> Modifier.appRaisedSurface(
-							fill = MaterialTheme.colorScheme.primary,
+							fill = embossSelectionFill(palette),
 							cornerRadius = 20.dp
 						)
 						else -> Modifier
@@ -838,7 +842,7 @@ fun JellyfinSettings(
 							maxLines = 1,
 							style = MaterialTheme.typography.labelLarge,
 							fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-							color = if (selected) MaterialTheme.colorScheme.onPrimary
+							color = if (selected) embossSelectionContent(palette)
 							else MaterialTheme.colorScheme.onSurfaceVariant
 						)
 					}
@@ -1682,7 +1686,8 @@ private fun EmbossPillButton(
 	val scheme = MaterialTheme.colorScheme
 	val texture = LocalAppTexture.current
 	val emboss = texture == AppTexture.EMBOSS
-	val fill = if (primary) scheme.primary else scheme.surfaceVariant
+	val palette = LocalAppPalette.current
+	val fill = if (primary) scheme.primary else embossSecondaryFill(palette)
 	val contentColor = if (primary) scheme.onPrimary else scheme.onSurface
 	val shape = appCornerShape(50.dp)
 	val interaction = remember { MutableInteractionSource() }

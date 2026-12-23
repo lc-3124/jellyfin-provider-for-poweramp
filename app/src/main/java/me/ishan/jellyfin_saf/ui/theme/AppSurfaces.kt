@@ -96,6 +96,28 @@ private fun softDarkShadow(palette: AppPalette): Color =
 		palette.colorScheme.onSurface.copy(alpha = 0.22f)
 	}
 
+/**
+ * 浮雕模式的配色派生：
+ * - 次要操作键帽（如“退出登录”）：比页面底色更饱和的对应色（蓝色系→紫红，绿色系→砖红/暖陶）；
+ * - 音质选中键帽：比底色稍饱和的亮灰（带一点当前色系的色偏）。
+ */
+fun embossSecondaryFill(palette: AppPalette): Color = when (palette) {
+	AppPalette.DARK_BLUE -> Color(0xFF7A2D5E)
+	AppPalette.DARK_GREEN -> Color(0xFF7E3B2A)
+	AppPalette.LIGHT_BLUE -> Color(0xFFD5B6C9)
+	AppPalette.LIGHT_GREEN -> Color(0xFFE0B7A8)
+}
+
+fun embossSelectionFill(palette: AppPalette): Color = when (palette) {
+	AppPalette.DARK_BLUE -> Color(0xFFAEB2C4)
+	AppPalette.DARK_GREEN -> Color(0xFFB4BFAD)
+	AppPalette.LIGHT_BLUE -> Color(0xFFAEB2C0)
+	AppPalette.LIGHT_GREEN -> Color(0xFFAEBBA5)
+}
+
+fun embossSelectionContent(palette: AppPalette): Color =
+	if (palette.isDark) Color(0xFF15161C) else Color(0xFF191B18)
+
 /** 纸感/浮雕/实色的统一圆角：纸感更方，其他保持原圆角。 */
 private fun mappedCorner(texture: AppTexture, requested: Dp): Dp =
 	if (texture == AppTexture.PAPER) (requested * 0.38f).coerceAtLeast(4.dp) else requested

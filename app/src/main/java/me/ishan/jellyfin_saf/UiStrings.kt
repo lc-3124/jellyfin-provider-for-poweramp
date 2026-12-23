@@ -265,7 +265,7 @@ private val EN = UiStrings(
 		when (texture) {
 			AppTexture.FLAT -> "Clean"
 			AppTexture.GLASS -> "Glass"
-			AppTexture.MIST -> "Mist"
+			AppTexture.PAPER -> "Paper"
 		}
 	},
 	exportDiag = "Export diagnostics",
@@ -455,7 +455,7 @@ private val ZH = EN.copy(
 		when (texture) {
 			AppTexture.FLAT -> "纯净"
 			AppTexture.GLASS -> "玻璃"
-			AppTexture.MIST -> "雾面"
+			AppTexture.PAPER -> "纸感"
 		}
 	},
 	exportDiag = "导出诊断日志",
@@ -645,7 +645,7 @@ private val JA = EN.copy(
 		when (texture) {
 			AppTexture.FLAT -> "クリーン"
 			AppTexture.GLASS -> "ガラス"
-			AppTexture.MIST -> "ミスト"
+			AppTexture.PAPER -> "ペーパー"
 		}
 	},
 	exportDiag = "診断ログを書き出す",

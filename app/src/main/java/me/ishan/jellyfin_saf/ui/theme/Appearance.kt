@@ -2,11 +2,11 @@
 
 package me.ishan.jellyfin_saf.ui.theme
 
-/** 页面「质感」维度：同一套配色可以直接换用不同的表面处理。 */
+/** 页面「质感」维度：纯净（Solid）/ 玻璃（Glass）/ 纸感（Paper）。 */
 enum class AppTexture(val id: String) {
 	FLAT("flat"),
 	GLASS("glass"),
-	MIST("mist");
+	PAPER("paper");
 
 	companion object {
 		val DEFAULT = FLAT
@@ -19,6 +19,10 @@ object AppearanceKeys {
 	const val PALETTE = "palette"
 	const val LEGACY_STYLE = "style"
 	const val TEXTURE = "texture"
+
+	/** 旧版质感 id：emboss（浮雕）与 v2 的 mist（雾面）都迁移到 paper（纸感）。 */
+	const val LEGACY_TEXTURE_EMBOSS = "emboss"
+	const val LEGACY_TEXTURE_MIST = "mist"
 }
 
 /**
@@ -34,16 +38,12 @@ fun resolvePalette(
 		?: AppPalette.fromId(legacyStyle)
 		?: if (systemDark) AppPalette.DARK_BLUE else AppPalette.LIGHT_BLUE
 
-/** Legacy texture id from the earlier embossed texture; migrated to MIST on read. */
-const val LEGACY_TEXTURE_EMBOSS = "emboss"
-
 /**
- * 解析质感：旧版本没有 "texture" 或值无效时默认 FLAT（保持原来的扁平观感）。
- * 旧值 emboss 自动迁移为 MIST（雾面），flat/glass 保持。
+ * 解析质感：旧版本没有 "texture" 或值无效时默认 FLAT（纯净）。
+ * 旧值 "emboss" / "mist" 自动迁移到 PAPER（纸感）。
  */
-fun resolveTexture(storedTexture: String?): AppTexture =
-	if (storedTexture == LEGACY_TEXTURE_EMBOSS) {
-		AppTexture.MIST
-	} else {
-		AppTexture.fromId(storedTexture) ?: AppTexture.DEFAULT
-	}
+fun resolveTexture(storedTexture: String?): AppTexture = when (storedTexture) {
+	AppearanceKeys.LEGACY_TEXTURE_EMBOSS,
+	AppearanceKeys.LEGACY_TEXTURE_MIST -> AppTexture.PAPER
+	else -> AppTexture.fromId(storedTexture) ?: AppTexture.DEFAULT
+}

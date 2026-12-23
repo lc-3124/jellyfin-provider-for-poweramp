@@ -102,10 +102,10 @@ private fun softDarkShadow(palette: AppPalette): Color =
  * - 音质选中键帽：比底色稍饱和的亮灰（带一点当前色系的色偏）。
  */
 fun embossSecondaryFill(palette: AppPalette): Color = when (palette) {
-	AppPalette.DARK_BLUE -> Color(0xFF7A2D5E)
-	AppPalette.DARK_GREEN -> Color(0xFF7E3B2A)
-	AppPalette.LIGHT_BLUE -> Color(0xFFD5B6C9)
-	AppPalette.LIGHT_GREEN -> Color(0xFFE0B7A8)
+	AppPalette.DARK_BLUE -> Color(0xFFB02E82)
+	AppPalette.DARK_GREEN -> Color(0xFFB84A2A)
+	AppPalette.LIGHT_BLUE -> Color(0xFFD589B8)
+	AppPalette.LIGHT_GREEN -> Color(0xFFE29B7C)
 }
 
 fun embossSelectionFill(palette: AppPalette): Color = when (palette) {

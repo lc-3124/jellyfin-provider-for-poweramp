@@ -72,7 +72,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -100,10 +102,13 @@ import me.ishan.jellyfin_saf.db.AppDatabase
 import me.ishan.jellyfin_saf.ui.theme.AppAlertDialog
 import me.ishan.jellyfin_saf.ui.theme.AppPalette
 import me.ishan.jellyfin_saf.ui.theme.AppTexture
+import me.ishan.jellyfin_saf.ui.theme.LocalAppTexture
 import me.ishan.jellyfin_saf.ui.theme.AppTexturePreview
 import me.ishan.jellyfin_saf.ui.theme.AppearanceKeys
 import me.ishan.jellyfin_saf.ui.theme.JellyfinSaf
 import me.ishan.jellyfin_saf.ui.theme.appCornerShape
+import me.ishan.jellyfin_saf.ui.theme.appRaisedSurface
+import me.ishan.jellyfin_saf.ui.theme.appWellSurface
 import me.ishan.jellyfin_saf.ui.theme.appCardSurface
 import me.ishan.jellyfin_saf.ui.theme.appStatusSurface
 import me.ishan.jellyfin_saf.ui.theme.appSurfaceShadow
@@ -207,6 +212,7 @@ fun JellyfinSettings(
 		mutableStateOf(AppLanguage.fromId(uiPrefs.getString("language", null)))
 	}
 	val t = remember(language) { AppLanguage.strings(language) }
+	val isEmboss = texture == AppTexture.EMBOSS
 	var showInfo by remember { mutableStateOf(false) }
 	val scope = rememberCoroutineScope()
 	
@@ -456,6 +462,57 @@ fun JellyfinSettings(
 		if (isAuthenticated) {
 			val statusScrimTop = if (palette.isDark) 0.32f else 0.42f
 			val statusScrimBottom = if (palette.isDark) 0.44f else 0.52f
+			val statusTextShadow = if (isEmboss) {
+				Shadow(Color.Black.copy(alpha = 0.46f), Offset(0f, 2f), 7f)
+			} else {
+				null
+			}
+			val statusBgModifier = if (isEmboss) {
+				Modifier.appWellSurface(
+					cornerRadius = 24.dp,
+					fillBrush = Brush.linearGradient(palette.gradient)
+				)
+			} else {
+				Modifier
+					.background(Brush.linearGradient(palette.gradient))
+					.background(
+						Brush.verticalGradient(
+							listOf(
+								Color.Black.copy(alpha = statusScrimTop),
+								Color.Black.copy(alpha = statusScrimBottom)
+							)
+						)
+					)
+					.appStatusSurface(cornerRadius = 24.dp)
+			}
+			val doLogout: () -> Unit = {
+				scope.launch {
+					manager.logout()
+					// 不在 SharedPreferences 里留明文密码
+					manager.clearStoredPassword()
+					password = ""
+					latencyMs = null
+					latencyFailed = false
+					statsState = LibraryStatsState()
+					statsRefreshNonce = 0
+					isAuthenticated = false
+				}
+			}
+			val doSpeedTest: () -> Unit = {
+				isTestingLatency = true
+				latencyFailed = false
+				scope.launch {
+					val ms = manager.measureLatency()
+					isTestingLatency = false
+					latencyMs = ms
+					latencyFailed = ms == null
+					Toast.makeText(
+						context,
+						if (ms == null) t.offline else t.latencyToast(ms),
+						Toast.LENGTH_SHORT
+					).show()
+				}
+			}
 			Card(
 				modifier = Modifier
 					.fillMaxWidth()
@@ -466,96 +523,75 @@ fun JellyfinSettings(
 				Column(
 					modifier = Modifier
 						.fillMaxWidth()
-						.background(Brush.linearGradient(palette.gradient))
-						.background(
-							Brush.verticalGradient(
-								listOf(
-									Color.Black.copy(alpha = statusScrimTop),
-									Color.Black.copy(alpha = statusScrimBottom)
-								)
-							)
-						)
-						.appStatusSurface(cornerRadius = 24.dp)
+						.then(statusBgModifier)
 						.padding(horizontal = 16.dp, vertical = 12.dp)
 				) {
 					Row(verticalAlignment = Alignment.Top) {
 						Column(modifier = Modifier.weight(1f)) {
 							Text(
 								text = "✓ " + t.connected,
-								style = MaterialTheme.typography.titleLarge,
+								style = MaterialTheme.typography.titleLarge.copy(shadow = statusTextShadow),
 								fontWeight = FontWeight.SemiBold,
 								color = Color.White
 							)
 							Text(
 								text = "${t.user}: ${manager.getUsername()}",
-								style = MaterialTheme.typography.bodyMedium,
+								style = MaterialTheme.typography.bodyMedium.copy(shadow = statusTextShadow),
 								color = Color.White,
 								modifier = Modifier.padding(top = 4.dp)
 							)
 							Text(
 								text = manager.getUrl(),
-								style = MaterialTheme.typography.bodySmall,
+								style = MaterialTheme.typography.bodySmall.copy(shadow = statusTextShadow),
 								color = Color.White
 							)
 						}
-						
 						Column(horizontalAlignment = Alignment.End) {
-							TextButton(
-								onClick = {
-									scope.launch {
-										manager.logout()
-										// 不在 SharedPreferences 里留明文密码
-										manager.clearStoredPassword()
-										password = ""
-										latencyMs = null
-										latencyFailed = false
-										statsState = LibraryStatsState()
-										statsRefreshNonce = 0
-										isAuthenticated = false
-									}
-								},
-								contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-							) {
-								Text(
+							if (isEmboss) {
+								EmbossPillButton(
 									text = t.logout,
-									style = MaterialTheme.typography.labelLarge,
-									color = Color.White
+									onClick = doLogout,
+									primary = false
 								)
-							}
-							OutlinedButton(
-								onClick = {
-									isTestingLatency = true
-									latencyFailed = false
-									scope.launch {
-										val ms = manager.measureLatency()
-										isTestingLatency = false
-										latencyMs = ms
-										latencyFailed = ms == null
-										Toast.makeText(
-											context,
-											if (ms == null) t.offline else t.latencyToast(ms),
-											Toast.LENGTH_SHORT
-										).show()
-									}
-								},
-								enabled = !isTestingLatency,
-								contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-								border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
-								colors = ButtonDefaults.outlinedButtonColors(
-									contentColor = Color.White
+								Spacer(modifier = Modifier.height(8.dp))
+								EmbossPillButton(
+									text = t.speedTest,
+									onClick = doSpeedTest,
+									enabled = !isTestingLatency,
+									loading = isTestingLatency,
+									primary = true
 								)
-							) {
-								if (isTestingLatency) {
-									CircularProgressIndicator(
-										modifier = Modifier.size(12.dp),
-										strokeWidth = 2.dp,
+							} else {
+								TextButton(
+									onClick = doLogout,
+									contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+								) {
+									Text(
+										text = t.logout,
+										style = MaterialTheme.typography.labelLarge,
 										color = Color.White
 									)
-								} else {
-									Text(t.speedTest, style = MaterialTheme.typography.labelMedium)
+								}
+								OutlinedButton(
+									onClick = doSpeedTest,
+									enabled = !isTestingLatency,
+									contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+									border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+									colors = ButtonDefaults.outlinedButtonColors(
+										contentColor = Color.White
+									)
+								) {
+									if (isTestingLatency) {
+										CircularProgressIndicator(
+											modifier = Modifier.size(12.dp),
+											strokeWidth = 2.dp,
+											color = Color.White
+										)
+									} else {
+										Text(t.speedTest, style = MaterialTheme.typography.labelMedium)
+									}
 								}
 							}
-
 						}
 					}
 				}
@@ -699,36 +735,86 @@ fun JellyfinSettings(
 			modifier = Modifier.align(Alignment.Start)
 		)
 		Spacer(modifier = Modifier.height(6.dp))
-		Row(
-			modifier = Modifier.fillMaxWidth(),
-			horizontalArrangement = Arrangement.spacedBy(8.dp)
-		) {
-			AudioQuality.entries.reversed().forEach { option ->
-				val selected = quality == option
-				val label = when (option) {
-					AudioQuality.LOSSLESS -> t.lossless
-					AudioQuality.MEDIUM -> t.medium
-					AudioQuality.LOW -> t.low
-				}
-				val onClick = {
-					quality = option
-					manager.setQuality(option)
-				}
-				if (selected) {
-					Button(
-						onClick = onClick,
-						modifier = Modifier.weight(1f),
-						contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-					) {
-						Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+		if (isEmboss) {
+			// 浮雕：整条音质轨道下沉，选中的档位浮起来。
+			Row(
+				modifier = Modifier
+					.fillMaxWidth()
+					.appWellSurface(cornerRadius = 26.dp)
+					.padding(4.dp),
+				horizontalArrangement = Arrangement.spacedBy(4.dp)
+			) {
+				AudioQuality.entries.reversed().forEach { option ->
+					val selected = quality == option
+					val label = when (option) {
+						AudioQuality.LOSSLESS -> t.lossless
+						AudioQuality.MEDIUM -> t.medium
+						AudioQuality.LOW -> t.low
 					}
-				} else {
-					OutlinedButton(
-						onClick = onClick,
-						modifier = Modifier.weight(1f),
-						contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+					val shape = appCornerShape(24.dp)
+					Box(
+						modifier = Modifier
+							.weight(1f)
+							.height(42.dp)
+							.clip(shape)
+							.then(
+								if (selected) Modifier.appRaisedSurface(
+									fill = MaterialTheme.colorScheme.primary,
+									cornerRadius = 24.dp
+								) else Modifier
+							)
+							.clickable(
+								role = Role.Button,
+								onClick = {
+									quality = option
+									manager.setQuality(option)
+								}
+							),
+						contentAlignment = Alignment.Center
 					) {
-						Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+						Text(
+							text = label,
+							maxLines = 1,
+							style = MaterialTheme.typography.labelLarge,
+							fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+							color = if (selected) MaterialTheme.colorScheme.onPrimary
+							else MaterialTheme.colorScheme.onSurfaceVariant
+						)
+					}
+				}
+			}
+		} else {
+			Row(
+				modifier = Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.spacedBy(8.dp)
+			) {
+				AudioQuality.entries.reversed().forEach { option ->
+					val selected = quality == option
+					val label = when (option) {
+						AudioQuality.LOSSLESS -> t.lossless
+						AudioQuality.MEDIUM -> t.medium
+						AudioQuality.LOW -> t.low
+					}
+					val onClick = {
+						quality = option
+						manager.setQuality(option)
+					}
+					if (selected) {
+						Button(
+							onClick = onClick,
+							modifier = Modifier.weight(1f),
+							contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+						) {
+							Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+						}
+					} else {
+						OutlinedButton(
+							onClick = onClick,
+							modifier = Modifier.weight(1f),
+							contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+						) {
+							Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+						}
 					}
 				}
 			}
@@ -777,10 +863,16 @@ fun JellyfinSettings(
 				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
 				modifier = Modifier
 					.width(150.dp)
-					.border(
-						1.dp,
-						MaterialTheme.colorScheme.outline,
-						RoundedCornerShape(10.dp)
+					.then(
+						if (isEmboss) {
+							Modifier.appWellSurface(cornerRadius = 12.dp)
+						} else {
+							Modifier.border(
+								1.dp,
+								MaterialTheme.colorScheme.outline,
+								RoundedCornerShape(10.dp)
+							)
+						}
 					)
 					.padding(horizontal = 12.dp, vertical = 9.dp)
 			)
@@ -804,6 +896,9 @@ fun JellyfinSettings(
 		Spacer(modifier = Modifier.height(6.dp))
 		
 		// Complete partially downloaded tracks
+		val completeEnabled = !isCompleting && !isEvicting && !isSyncing && isAuthenticated
+		val completeFill = if (completeEnabled) MaterialTheme.colorScheme.primary
+		else MaterialTheme.colorScheme.surfaceVariant
 		Button(
 			onClick = {
 				isCompleting = true
@@ -828,13 +923,46 @@ fun JellyfinSettings(
 					).show()
 				}
 			},
-			modifier = Modifier.fillMaxWidth(),
-			enabled = !isCompleting && !isEvicting && !isSyncing && isAuthenticated,
-			colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+			modifier = Modifier
+				.fillMaxWidth()
+				.then(
+					if (isEmboss) {
+						Modifier
+							.height(48.dp)
+							.appRaisedSurface(fill = completeFill, cornerRadius = 16.dp)
+					} else {
+						Modifier
+					}
+				),
+			enabled = completeEnabled,
+			shape = appCornerShape(16.dp),
+			elevation = ButtonDefaults.buttonElevation(
+				defaultElevation = 0.dp,
+				pressedElevation = 0.dp,
+				focusedElevation = 0.dp,
+				hoveredElevation = 0.dp,
+				disabledElevation = 0.dp
+			),
+			colors = if (isEmboss) {
+				ButtonDefaults.buttonColors(
+					containerColor = Color.Transparent,
+					contentColor = if (completeEnabled) MaterialTheme.colorScheme.onPrimary
+					else MaterialTheme.colorScheme.onSurfaceVariant,
+					disabledContainerColor = Color.Transparent,
+					disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+				)
+			} else {
+				ButtonDefaults.buttonColors(
+					containerColor = MaterialTheme.colorScheme.secondary,
+					contentColor = MaterialTheme.colorScheme.onSecondary
+				)
+			}
 		) {
 			if (isCompleting) {
 				CircularProgressIndicator(
-					modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary
+					modifier = Modifier.size(24.dp),
+					color = if (isEmboss) MaterialTheme.colorScheme.onPrimary
+					else MaterialTheme.colorScheme.onSecondary
 				)
 				Spacer(modifier = Modifier.width(8.dp))
 				Text(
@@ -845,7 +973,6 @@ fun JellyfinSettings(
 				Text(t.completePartial)
 			}
 		}
-		
 		Spacer(modifier = Modifier.height(14.dp))
 
 		SectionLabel(text = t.maintenanceSection)
@@ -1396,6 +1523,48 @@ private fun MenuOption(
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant
 			)
+		}
+	}
+}
+
+@Composable
+private fun EmbossPillButton(
+	text: String,
+	onClick: () -> Unit,
+	modifier: Modifier = Modifier,
+	enabled: Boolean = true,
+	loading: Boolean = false,
+	primary: Boolean = false
+) {
+	val scheme = MaterialTheme.colorScheme
+	val texture = LocalAppTexture.current
+	val fill = if (primary) scheme.primary else scheme.surfaceVariant
+	val contentColor = if (primary) scheme.onPrimary else scheme.onSurface
+	val shape = appCornerShape(50.dp)
+	val surfaceModifier = if (texture == AppTexture.EMBOSS) {
+		Modifier.appRaisedSurface(fill = fill, cornerRadius = 50.dp)
+	} else {
+		Modifier.background(fill, shape)
+	}
+	Row(
+		modifier = modifier
+			.heightIn(min = 40.dp)
+			.clip(shape)
+			.then(surfaceModifier)
+			.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+			.alpha(if (enabled) 1f else 0.5f)
+			.padding(horizontal = 14.dp, vertical = 8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+		horizontalArrangement = Arrangement.Center
+	) {
+		if (loading) {
+			CircularProgressIndicator(
+				modifier = Modifier.size(14.dp),
+				strokeWidth = 2.dp,
+				color = contentColor
+			)
+		} else {
+			Text(text, style = MaterialTheme.typography.labelLarge, color = contentColor, maxLines = 1)
 		}
 	}
 }

@@ -135,12 +135,17 @@ class MainActivity : ComponentActivity() {
 			}
 			var texture by remember {
 				val storedTexture = uiPrefs.getString(AppearanceKeys.TEXTURE, null)
-				if (storedTexture == AppearanceKeys.LEGACY_TEXTURE_EMBOSS ||
+				if (storedTexture == AppearanceKeys.LEGACY_TEXTURE_GLASS ||
 					storedTexture == AppearanceKeys.LEGACY_TEXTURE_MIST
 				) {
-					// 旧版「浮雕 / 雾面」自动迁移为「纸感」并落盘，避免反复读取旧值。
+					// 旧版「玻璃」迁移为「浮雕」，「雾面」迁移为「纸感」并落盘。
+					val migrated = if (storedTexture == AppearanceKeys.LEGACY_TEXTURE_GLASS) {
+						AppTexture.EMBOSS
+					} else {
+						AppTexture.PAPER
+					}
 					uiPrefs.edit()
-						.putString(AppearanceKeys.TEXTURE, AppTexture.PAPER.id)
+						.putString(AppearanceKeys.TEXTURE, migrated.id)
 						.apply()
 				}
 				mutableStateOf(resolveTexture(storedTexture))

@@ -50,7 +50,6 @@ licenses are compatible with GPL-3.0-only:
 - Kotlin standard library, kotlinx.coroutines, kotlinx.serialization -
   Apache License 2.0
 - OkHttp, Moshi - Apache License 2.0
-- Haze (dev.chrisbanes.haze:haze) - Apache License 2.0
 - SLF4J - MIT License
 
 Build-time only (not part of the distributed application): Kotlin compiler,

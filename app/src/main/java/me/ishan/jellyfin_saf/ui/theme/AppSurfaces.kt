@@ -2,19 +2,17 @@
 
 package me.ishan.jellyfin_saf.ui.theme
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -22,13 +20,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.HazeTint
 
 /** OpenCode Mobile 风格：纸感卡片的硬阴影偏移。 */
 private val PaperOffset = 4.dp
@@ -51,14 +49,8 @@ private fun paperCardFill(palette: AppPalette): Color {
 	}
 }
 
-private fun paperAccentFill(palette: AppPalette): Color {
-	val scheme = palette.colorScheme
-	return if (palette.isDark) {
-		lerp(scheme.primaryContainer, paperCardFill(palette), 0.35f)
-	} else {
-		lerp(scheme.primaryContainer, paperCardFill(palette), 0.35f)
-	}
-}
+private fun paperAccentFill(palette: AppPalette): Color =
+	lerp(palette.colorScheme.primaryContainer, paperCardFill(palette), 0.35f)
 
 private fun paperInk(palette: AppPalette): Color =
 	if (palette.isDark) Color(0xFFE9E4D8) else Color(0xFF1D1B17)
@@ -66,30 +58,20 @@ private fun paperInk(palette: AppPalette): Color =
 private fun paperShadow(palette: AppPalette): Color =
 	if (palette.isDark) Color.Black.copy(alpha = 0.72f) else Color(0xFF1D1B17).copy(alpha = 0.30f)
 
-private fun glassFallbackFill(palette: AppPalette): Color {
-	val scheme = palette.colorScheme
-	return lerp(
-		scheme.surfaceVariant,
-		scheme.background,
-		if (palette.isDark) 0.12f else 0.16f
-	)
-}
+/** 浮雕（OpenCode Soft）：卡片用 tonal 填充，用左上高光 + 右下柔和阴影塑形。 */
+private fun embossCardFill(palette: AppPalette): Color =
+	palette.colorScheme.surfaceVariant
 
-private fun glassTint(palette: AppPalette): Color =
-	palette.colorScheme.surfaceVariant.copy(alpha = if (palette.isDark) 0.66f else 0.58f)
+private fun embossAccentFill(palette: AppPalette): Color =
+	lerp(palette.colorScheme.primaryContainer, embossCardFill(palette), 0.25f)
 
-private fun glassRimBrush(palette: AppPalette): Brush {
-	val scheme = palette.colorScheme
-	val dark = palette.isDark
-	return Brush.linearGradient(
-		0f to Color.White.copy(alpha = if (dark) 0.36f else 0.78f),
-		0.42f to scheme.outline.copy(alpha = if (dark) 0.30f else 0.30f),
-		0.78f to scheme.outline.copy(alpha = if (dark) 0.22f else 0.22f),
-		1f to Color.White.copy(alpha = if (dark) 0.16f else 0.36f)
-	)
-}
+private fun embossLightShadow(palette: AppPalette): Color =
+	if (palette.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.90f)
 
-/** 纸感/玻璃/实色的统一圆角：纸感更方，其他保持原圆角。 */
+private fun embossDarkShadow(palette: AppPalette): Color =
+	if (palette.isDark) Color.Black.copy(alpha = 0.70f) else Color.Black.copy(alpha = 0.24f)
+
+/** 纸感/浮雕/实色的统一圆角：纸感更方，其他保持原圆角。 */
 private fun mappedCorner(texture: AppTexture, requested: Dp): Dp =
 	if (texture == AppTexture.PAPER) (requested * 0.38f).coerceAtLeast(4.dp) else requested
 
@@ -108,24 +90,15 @@ fun appPillShape(): RoundedCornerShape {
 	}
 }
 
-/** 页面根部背景：纯净纯色、玻璃柔和配色 wash（Haze source）、纸感暖纸底 + 网点。 */
+/** 页面根部背景：纯净纯色、浮雕轻微上下渐变、纸感暖纸底 + 网点。 */
 @Composable
 fun AppBackdrop(modifier: Modifier = Modifier) {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
-	val hazeState = LocalHazeState.current
-	val blurActive = LocalHazeBlurSupported.current
 	val backdrop = remember(palette, texture) {
 		Modifier.drawBehind { drawAppBackdrop(palette, texture) }
 	}
-	val source = remember(texture, blurActive, hazeState) {
-		if (texture == AppTexture.GLASS && blurActive && hazeState != null) {
-			Modifier.hazeSource(hazeState)
-		} else {
-			Modifier
-		}
-	}
-	Box(modifier = modifier.then(source).then(backdrop))
+	Box(modifier = modifier.then(backdrop))
 }
 
 private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) {
@@ -134,36 +107,14 @@ private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) 
 	when (texture) {
 		AppTexture.FLAT -> drawRect(scheme.background)
 
-		AppTexture.GLASS -> {
+		AppTexture.EMBOSS -> {
+			val top = lerp(scheme.background, scheme.surfaceVariant, if (dark) 0.22f else 0.45f)
 			drawRect(
-				Brush.linearGradient(
-					colors = listOf(
-						lerp(scheme.background, palette.gradient[0], if (dark) 0.20f else 0.12f),
-						scheme.background,
-						lerp(scheme.background, palette.gradient[1], if (dark) 0.16f else 0.10f)
-					),
-					start = Offset.Zero,
-					end = Offset(size.width, size.height)
+				Brush.verticalGradient(
+					colors = listOf(top, scheme.background),
+					startY = 0f,
+					endY = size.height
 				)
-			)
-			val maxDim = maxOf(size.width, size.height)
-			drawGlow(
-				center = Offset(size.width * 0.08f, size.height * 0.10f),
-				radius = maxDim * 0.60f,
-				color = palette.gradient[0],
-				alpha = if (dark) 0.26f else 0.18f
-			)
-			drawGlow(
-				center = Offset(size.width * 0.95f, size.height * 0.32f),
-				radius = maxDim * 0.55f,
-				color = palette.gradient[1],
-				alpha = if (dark) 0.22f else 0.15f
-			)
-			drawGlow(
-				center = Offset(size.width * 0.15f, size.height * 0.92f),
-				radius = maxDim * 0.55f,
-				color = scheme.primary,
-				alpha = if (dark) 0.10f else 0.08f
 			)
 		}
 
@@ -195,19 +146,6 @@ private fun DrawScope.drawAppBackdrop(palette: AppPalette, texture: AppTexture) 
 	}
 }
 
-private fun DrawScope.drawGlow(center: Offset, radius: Float, color: Color, alpha: Float) {
-	if (radius <= 0f) return
-	drawCircle(
-		brush = Brush.radialGradient(
-			colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-			center = center,
-			radius = radius
-		),
-		radius = radius,
-		center = center
-	)
-}
-
 private fun DrawScope.drawRoundedBorder(
 	color: Color,
 	borderWidth: Dp,
@@ -229,11 +167,38 @@ private fun DrawScope.drawRoundedBorder(
 	)
 }
 
+/** 用原生 shadowLayer 画一组软阴影并在最上层补卡片填充。 */
+private fun DrawScope.drawSoftEmboss(
+	fill: Color,
+	cornerRadius: Dp,
+	lightShadow: Color,
+	darkShadow: Color,
+	blurDark: Float = 16f,
+	blurLight: Float = 10f
+) {
+	val cornerPx = cornerRadius.toPx()
+	if (cornerPx <= 0f) return
+	drawIntoCanvas { canvas ->
+		val native = canvas.nativeCanvas
+		val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+		fun layer(color: Color, dxDp: Float, dyDp: Float, blurDp: Float) {
+			paint.color = fill.toArgb()
+			paint.setShadowLayer(blurDp, dxDp, dyDp, color.toArgb())
+			native.drawRoundRect(0f, 0f, size.width, size.height, cornerPx, cornerPx, paint)
+		}
+		layer(lightShadow, -3f, -3f, blurLight)
+		layer(darkShadow, 5f, 5f, blurDark)
+		paint.clearShadowLayer()
+		paint.color = fill.toArgb()
+		native.drawRoundRect(0f, 0f, size.width, size.height, cornerPx, cornerPx, paint)
+	}
+}
+
 /**
  * 卡片表面（三种质感差异明显）：
- * - 纯净：暖中性底上的实色圆角卡片 + 细描边，无模糊无投影；
- * - 玻璃：Haze 真实背景模糊 + 半透明 tint + 渐变亮边（顶部/底部弧光）；
- * - 纸感：小圆角、深墨色粗描边、实心硬阴影偏移、暖纸底色（无模糊）。
+ * - 纯净：暖中性底上的实色圆角卡片 + 细描边，无投影；
+ * - 浮雕：OpenCode Soft 风格——贴近底色的卡片 + 左上高光/右下柔和阴影（无描边）；
+ * - 纸感：小圆角、深墨色粗描边、实心硬阴影偏移、暖纸底色。
  */
 @Composable
 fun Modifier.appCardSurface(
@@ -277,44 +242,59 @@ fun Modifier.appCardSurface(
 				}
 		}
 
-		AppTexture.GLASS -> {
-			val blurActive = LocalHazeBlurSupported.current
-			val hazeState = LocalHazeState.current
-			val fillOverrideOrAccent = fillOverride ?: if (accent) scheme.primaryContainer else null
-			if (fillOverrideOrAccent != null) {
-				val accentFill = lerp(fillOverrideOrAccent, scheme.surfaceVariant, 0.18f)
-				return this
-					.clip(shape)
-					.drawBehind {
-						drawRoundRect(color = accentFill, cornerRadius = CornerRadius(corner.toPx(), corner.toPx()))
-					}
-					.border(1.dp, glassRimBrush(palette), shape)
-			}
-			if (blurActive && hazeState != null) {
-				val tint = glassTint(palette)
-				val fallback = glassFallbackFill(palette)
-				this
-					.clip(shape)
-					.drawBehind {
-						drawRoundRect(color = fallback, cornerRadius = CornerRadius(corner.toPx(), corner.toPx()))
-					}
-					.hazeEffect(state = hazeState) {
-						blurRadius = 20.dp
-						noiseFactor = 0.04f
-						backgroundColor = scheme.background
-						tints = listOf(HazeTint(tint))
-						fallbackTint = HazeTint(fallback)
-					}
-					.border(1.dp, glassRimBrush(palette), shape)
-			} else {
-				val fallback = glassFallbackFill(palette)
-				this
-					.clip(shape)
-					.drawBehind {
-						drawRoundRect(color = fallback, cornerRadius = CornerRadius(corner.toPx(), corner.toPx()))
-					}
-					.border(1.dp, glassRimBrush(palette), shape)
-			}
+		AppTexture.EMBOSS -> {
+			val fill = fillOverride ?: if (accent) embossAccentFill(palette) else embossCardFill(palette)
+			val light = embossLightShadow(palette)
+			val darkShadow = embossDarkShadow(palette)
+			this
+				.shadow(
+					elevation = if (dark) 5.dp else 6.dp,
+					shape = shape,
+					clip = false
+				)
+				.clip(shape)
+				.drawBehind {
+					drawSoftEmboss(
+						fill = fill,
+						cornerRadius = corner,
+						lightShadow = light,
+						darkShadow = darkShadow
+					)
+					val cornerPx = corner.toPx()
+					// 很轻的上下明暗 + 左上高光/右下阴影的渐变描边（克制浮雕感）。
+					drawRoundRect(
+						brush = Brush.verticalGradient(
+							listOf(
+								Color.White.copy(alpha = if (dark) 0.07f else 0.22f),
+								Color.Transparent,
+								Color.Black.copy(alpha = if (dark) 0.10f else 0.035f)
+							)
+						),
+						cornerRadius = CornerRadius(cornerPx, cornerPx)
+					)
+					val stroke = 1.2.dp.toPx()
+					val half = stroke / 2f
+					val innerCorner = CornerRadius(
+						(cornerPx - half).coerceAtLeast(0f),
+						(cornerPx - half).coerceAtLeast(0f)
+					)
+					drawRoundRect(
+						brush = Brush.linearGradient(
+							listOf(
+								Color.White.copy(alpha = if (dark) 0.30f else 0.95f),
+								scheme.outline.copy(alpha = if (dark) 0.18f else 0.16f),
+								Color.Black.copy(alpha = if (dark) 0.55f else 0.22f)
+							)
+						),
+						topLeft = Offset(half, half),
+						size = Size(
+							(size.width - stroke).coerceAtLeast(0f),
+							(size.height - stroke).coerceAtLeast(0f)
+						),
+						cornerRadius = innerCorner,
+						style = Stroke(stroke)
+					)
+				}
 		}
 
 		AppTexture.FLAT -> {
@@ -330,20 +310,29 @@ fun Modifier.appCardSurface(
 	}
 }
 
-/** 连接状态渐变卡的外层投影（旧布局兼容）：纯净无投影，玻璃/纸感给轻投影。 */
+/** 旧布局渐变连接卡的外层投影（浮雕=柔和投影，纸感=轻投影，纯净=无）。 */
 @Composable
 fun Modifier.appSurfaceShadow(cornerRadius: Dp = 24.dp): Modifier {
+	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
 	if (texture == AppTexture.FLAT) return this
 	val shape = RoundedCornerShape(mappedCorner(texture, cornerRadius))
-	return if (LocalAppPalette.current.isDark) {
-		this
-	} else {
-		this.shadow(elevation = if (texture == AppTexture.PAPER) 3.dp else 1.dp, shape = shape, clip = false)
+	return when (texture) {
+		AppTexture.EMBOSS -> shadow(
+			elevation = if (palette.isDark) 6.dp else 8.dp,
+			shape = shape,
+			clip = false
+		)
+		AppTexture.PAPER -> if (palette.isDark) this else shadow(
+			elevation = 3.dp,
+			shape = shape,
+			clip = false
+		)
+		else -> this
 	}
 }
 
-/** 连接状态渐变卡的内层描边（旧布局兼容）：玻璃=渐变亮边，纸感=墨色粗边，纯净=无。 */
+/** 旧布局渐变连接卡的内层描边（浮雕=细高光边，纸感=墨色粗边，纯净=无）。 */
 @Composable
 fun Modifier.appStatusSurface(cornerRadius: Dp = 24.dp): Modifier {
 	val palette = LocalAppPalette.current
@@ -351,13 +340,17 @@ fun Modifier.appStatusSurface(cornerRadius: Dp = 24.dp): Modifier {
 	if (texture == AppTexture.FLAT) return this
 	val shape = RoundedCornerShape(mappedCorner(texture, cornerRadius))
 	return when (texture) {
-		AppTexture.GLASS -> this.border(1.dp, glassRimBrush(palette), shape)
-		AppTexture.PAPER -> this.border(
+		AppTexture.EMBOSS -> border(
+			1.dp,
+			Color.White.copy(alpha = if (palette.isDark) 0.18f else 0.45f),
+			shape
+		)
+		AppTexture.PAPER -> border(
 			1.6.dp,
 			paperInk(palette).copy(alpha = if (palette.isDark) 0.62f else 0.84f),
 			shape
 		)
-		AppTexture.FLAT -> this
+		else -> this
 	}
 }
 
@@ -393,20 +386,17 @@ private fun DrawScope.drawTexturePreview(palette: AppPalette, texture: AppTextur
 	)
 	when (texture) {
 		AppTexture.FLAT -> drawRoundRect(color = scheme.background, cornerRadius = outerCorner)
-		AppTexture.GLASS -> {
-			drawRoundRect(
-				brush = Brush.linearGradient(
-					colors = listOf(
-						lerp(scheme.background, palette.gradient[0], if (dark) 0.30f else 0.18f),
-						scheme.background,
-						lerp(scheme.background, palette.gradient[1], if (dark) 0.24f else 0.14f)
-					),
-					start = Offset.Zero,
-					end = Offset(size.width, size.height)
+		AppTexture.EMBOSS -> drawRoundRect(
+			brush = Brush.verticalGradient(
+				colors = listOf(
+					lerp(scheme.background, scheme.surfaceVariant, if (dark) 0.22f else 0.45f),
+					scheme.background
 				),
-				cornerRadius = outerCorner
-			)
-		}
+				startY = 0f,
+				endY = size.height
+			),
+			cornerRadius = outerCorner
+		)
 		AppTexture.PAPER -> drawRoundRect(color = paperGround(palette), cornerRadius = outerCorner)
 	}
 
@@ -418,60 +408,65 @@ private fun DrawScope.drawTexturePreview(palette: AppPalette, texture: AppTextur
 	val cardCornerDp = if (texture == AppTexture.PAPER) 4.dp else 9.dp
 	val cardCorner = CornerRadius(cardCornerDp.toPx(), cardCornerDp.toPx())
 
-	if (texture == AppTexture.PAPER) {
-		val px = 2.dp.toPx()
-		drawRoundRect(
-			color = paperShadow(palette),
-			topLeft = Offset(cardTopLeft.x + px, cardTopLeft.y + px),
-			size = Size(cardW - px, cardH - px),
-			cornerRadius = cardCorner
-		)
-		drawRoundRect(color = paperCardFill(palette), topLeft = cardTopLeft, size = Size(cardW, cardH), cornerRadius = cardCorner)
-		val stroke = 1.4.dp.toPx()
-		drawRoundRect(
-			color = paperInk(palette).copy(alpha = if (dark) 0.65f else 0.84f),
-			topLeft = Offset(cardTopLeft.x + stroke / 2, cardTopLeft.y + stroke / 2),
-			size = Size((cardW - stroke).coerceAtLeast(0f), (cardH - stroke).coerceAtLeast(0f)),
-			cornerRadius = cardCorner,
-			style = Stroke(stroke)
-		)
-	} else if (texture == AppTexture.GLASS) {
-		drawRoundRect(
-			color = glassTint(palette),
-			topLeft = cardTopLeft,
-			size = Size(cardW, cardH),
-			cornerRadius = cardCorner
-		)
-		val stroke = 1.dp.toPx()
-		drawRoundRect(
-			brush = Brush.linearGradient(
-				colors = listOf(
-					Color.White.copy(alpha = if (dark) 0.42f else 0.85f),
-					scheme.outline.copy(alpha = 0.32f),
-					Color.White.copy(alpha = if (dark) 0.18f else 0.40f)
-				),
-				start = cardTopLeft,
-				end = Offset(cardTopLeft.x + cardW, cardTopLeft.y + cardH)
-			),
-			topLeft = Offset(cardTopLeft.x + stroke / 2, cardTopLeft.y + stroke / 2),
-			size = Size((cardW - stroke).coerceAtLeast(0f), (cardH - stroke).coerceAtLeast(0f)),
-			cornerRadius = cardCorner,
-			style = Stroke(stroke)
-		)
-	} else {
-		drawRoundRect(color = scheme.surfaceVariant, topLeft = cardTopLeft, size = Size(cardW, cardH), cornerRadius = cardCorner)
-		val stroke = 1.dp.toPx()
-		drawRoundRect(
-			color = scheme.outline.copy(alpha = if (dark) 0.28f else 0.18f),
-			topLeft = Offset(cardTopLeft.x + stroke / 2, cardTopLeft.y + stroke / 2),
-			size = Size((cardW - stroke).coerceAtLeast(0f), (cardH - stroke).coerceAtLeast(0f)),
-			cornerRadius = cardCorner,
-			style = Stroke(stroke)
-		)
+	when (texture) {
+		AppTexture.PAPER -> {
+			val px = 2.dp.toPx()
+			drawRoundRect(
+				color = paperShadow(palette),
+				topLeft = Offset(cardTopLeft.x + px, cardTopLeft.y + px),
+				size = Size(cardW - px, cardH - px),
+				cornerRadius = cardCorner
+			)
+			drawRoundRect(color = paperCardFill(palette), topLeft = cardTopLeft, size = Size(cardW, cardH), cornerRadius = cardCorner)
+			val stroke = 1.4.dp.toPx()
+			drawRoundRect(
+				color = paperInk(palette).copy(alpha = if (dark) 0.65f else 0.84f),
+				topLeft = Offset(cardTopLeft.x + stroke / 2, cardTopLeft.y + stroke / 2),
+				size = Size((cardW - stroke).coerceAtLeast(0f), (cardH - stroke).coerceAtLeast(0f)),
+				cornerRadius = cardCorner,
+				style = Stroke(stroke)
+			)
+		}
+		AppTexture.EMBOSS -> {
+			drawIntoCanvas { canvas ->
+				val native = canvas.nativeCanvas
+				val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+				val fill = embossCardFill(palette)
+				fun layer(color: Color, dx: Float, dy: Float, blur: Float) {
+					paint.color = fill.toArgb()
+					paint.setShadowLayer(blur, dx, dy, color.toArgb())
+					native.drawRoundRect(
+						cardTopLeft.x, cardTopLeft.y,
+						cardTopLeft.x + cardW, cardTopLeft.y + cardH,
+						cardCorner.x, cardCorner.y, paint
+					)
+				}
+				layer(embossLightShadow(palette), -1.5f, -1.5f, 4f)
+				layer(embossDarkShadow(palette), 2.5f, 2.5f, 6f)
+				paint.clearShadowLayer()
+				paint.color = fill.toArgb()
+				native.drawRoundRect(
+					cardTopLeft.x, cardTopLeft.y,
+					cardTopLeft.x + cardW, cardTopLeft.y + cardH,
+					cardCorner.x, cardCorner.y, paint
+				)
+			}
+		}
+		AppTexture.FLAT -> {
+			drawRoundRect(color = scheme.surfaceVariant, topLeft = cardTopLeft, size = Size(cardW, cardH), cornerRadius = cardCorner)
+			val stroke = 1.dp.toPx()
+			drawRoundRect(
+				color = scheme.outline.copy(alpha = if (dark) 0.28f else 0.18f),
+				topLeft = Offset(cardTopLeft.x + stroke / 2, cardTopLeft.y + stroke / 2),
+				size = Size((cardW - stroke).coerceAtLeast(0f), (cardH - stroke).coerceAtLeast(0f)),
+				cornerRadius = cardCorner,
+				style = Stroke(stroke)
+			)
+		}
 	}
 }
 
-/** 统一弹窗容器：纯净用调色板 tonal 默认；玻璃用实色 tonal + 亮边；纸感用纸卡 + 墨边。 */
+/** 统一弹窗容器：纯净用调色板 tonal 默认；浮雕用同底色 tonal + 柔和阴影；纸感用纸卡 + 墨边。 */
 @Composable
 fun AppAlertDialog(
 	onDismissRequest: () -> Unit,
@@ -484,52 +479,50 @@ fun AppAlertDialog(
 ) {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
-	CompositionLocalProvider(LocalHazeState provides null) {
-		when (texture) {
-			AppTexture.FLAT -> {
-				AlertDialog(
-					onDismissRequest = onDismissRequest,
-					confirmButton = confirmButton,
-					modifier = modifier,
-					dismissButton = dismissButton,
-					title = title,
-					text = text,
-					properties = properties
-				)
-			}
+	when (texture) {
+		AppTexture.FLAT -> {
+			AlertDialog(
+				onDismissRequest = onDismissRequest,
+				confirmButton = confirmButton,
+				modifier = modifier,
+				dismissButton = dismissButton,
+				title = title,
+				text = text,
+				properties = properties
+			)
+		}
 
-			AppTexture.GLASS -> {
-				val shape = RoundedCornerShape(24.dp)
-				AlertDialog(
-					onDismissRequest = onDismissRequest,
-					confirmButton = confirmButton,
-					modifier = modifier.border(1.dp, glassRimBrush(palette), shape),
-					dismissButton = dismissButton,
-					title = title,
-					text = text,
-					shape = shape,
-					containerColor = palette.colorScheme.surfaceContainerHigh,
-					tonalElevation = 0.dp,
-					properties = properties
-				)
-			}
+		AppTexture.EMBOSS -> {
+			val shape = RoundedCornerShape(24.dp)
+			AlertDialog(
+				onDismissRequest = onDismissRequest,
+				confirmButton = confirmButton,
+				modifier = modifier,
+				dismissButton = dismissButton,
+				title = title,
+				text = text,
+				shape = shape,
+				containerColor = embossCardFill(palette),
+				tonalElevation = 0.dp,
+				properties = properties
+			)
+		}
 
-			AppTexture.PAPER -> {
-				val shape = RoundedCornerShape(10.dp)
-				val ink = paperInk(palette).copy(alpha = if (palette.isDark) 0.65f else 0.84f)
-				AlertDialog(
-					onDismissRequest = onDismissRequest,
-					confirmButton = confirmButton,
-					modifier = modifier.border(1.6.dp, ink, shape),
-					dismissButton = dismissButton,
-					title = title,
-					text = text,
-					shape = shape,
-					containerColor = paperCardFill(palette),
-					tonalElevation = 0.dp,
-					properties = properties
-				)
-			}
+		AppTexture.PAPER -> {
+			val shape = RoundedCornerShape(10.dp)
+			val ink = paperInk(palette).copy(alpha = if (palette.isDark) 0.65f else 0.84f)
+			AlertDialog(
+				onDismissRequest = onDismissRequest,
+				confirmButton = confirmButton,
+				modifier = modifier.border(1.6.dp, ink, shape),
+				dismissButton = dismissButton,
+				title = title,
+				text = text,
+				shape = shape,
+				containerColor = paperCardFill(palette),
+				tonalElevation = 0.dp,
+				properties = properties
+			)
 		}
 	}
 }

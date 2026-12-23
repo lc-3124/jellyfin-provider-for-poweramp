@@ -2,10 +2,10 @@
 
 package me.ishan.jellyfin_saf.ui.theme
 
-/** 页面「质感」维度：纯净（Solid）/ 玻璃（Glass）/ 纸感（Paper）。 */
+/** 页面「质感」维度：纯净（Solid）/ 浮雕（Embossed，参考 OpenCode Mobile 的 Soft）/ 纸感（Paper）。 */
 enum class AppTexture(val id: String) {
 	FLAT("flat"),
-	GLASS("glass"),
+	EMBOSS("emboss"),
 	PAPER("paper");
 
 	companion object {
@@ -20,8 +20,10 @@ object AppearanceKeys {
 	const val LEGACY_STYLE = "style"
 	const val TEXTURE = "texture"
 
-	/** 旧版质感 id：emboss（浮雕）与 v2 的 mist（雾面）都迁移到 paper（纸感）。 */
-	const val LEGACY_TEXTURE_EMBOSS = "emboss"
+	/** 旧版玻璃质感 id：移除玻璃后迁移到浮雕。 */
+	const val LEGACY_TEXTURE_GLASS = "glass"
+
+	/** 旧版雾面质感 id：迁移到纸感。 */
 	const val LEGACY_TEXTURE_MIST = "mist"
 }
 
@@ -39,11 +41,11 @@ fun resolvePalette(
 		?: if (systemDark) AppPalette.DARK_BLUE else AppPalette.LIGHT_BLUE
 
 /**
- * 解析质感：旧版本没有 "texture" 或值无效时默认 FLAT（纯净）。
- * 旧值 "emboss" / "mist" 自动迁移到 PAPER（纸感）。
+ * 解析质感：缺失或无效时默认 FLAT（纯净）。
+ * 旧值 "glass"（玻璃）迁移到 EMBOSS（浮雕），"mist"（雾面）迁移到 PAPER（纸感）。
  */
 fun resolveTexture(storedTexture: String?): AppTexture = when (storedTexture) {
-	AppearanceKeys.LEGACY_TEXTURE_EMBOSS,
+	AppearanceKeys.LEGACY_TEXTURE_GLASS -> AppTexture.EMBOSS
 	AppearanceKeys.LEGACY_TEXTURE_MIST -> AppTexture.PAPER
 	else -> AppTexture.fromId(storedTexture) ?: AppTexture.DEFAULT
 }

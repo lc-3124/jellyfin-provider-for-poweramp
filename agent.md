@@ -85,7 +85,7 @@ Poweramp ── SAF ──> JellyfinMusicProvider (DocumentsProvider)
 
 ### 3.4 UI 设计
 
-- 固定四套配色（暗色/亮色 × 蓝紫红 / 绿黄橙）× 三种质感（纯净 / 玻璃 / 纸感），两个维度独立选择，不跟随壁纸动态取色；ⓘ 里切换配色色板与质感预览。偏好键：`palette`（旧 `style` 作 fallback）、`texture`（旧 `emboss`/`mist` 迁移为 `paper`）。质感：纯净=实色圆角卡片；玻璃=Haze 真实背景模糊 + 渐变亮边；纸感=小圆角墨边 + 硬阴影 + 暖纸底；旧 emboss/mist 迁移为 paper。
+- 固定四套配色（暗色/亮色 × 蓝紫红 / 绿黄橙）× 三种质感（纯净 / 浮雕 / 纸感），两个维度独立选择，不跟随壁纸动态取色；ⓘ 里切换配色色板与质感预览。偏好键：`palette`（旧 `style` 作 fallback）、`texture`（旧 `glass` 迁移为 `emboss`，旧 `mist` 迁移为 `paper`）。质感：纯净=实色圆角卡片；浮雕=无描边柔和立体阴影（OpenCode Soft）；纸感=小圆角墨边 + 硬阴影 + 暖纸底；旧 glass 迁移为 emboss、mist 迁移为 paper。
 - 标题自动缩放保证单行完整；设置卡片尽量紧凑。
 - 扫描/同步点赞/删除都是**弹窗**，不就地展开（展开会撑高布局）。
 - 已连接卡片：渐变背景、退出登录、测速（延迟用 Toast）。

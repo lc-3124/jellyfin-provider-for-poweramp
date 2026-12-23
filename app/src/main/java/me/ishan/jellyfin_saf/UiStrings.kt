@@ -264,7 +264,7 @@ private val EN = UiStrings(
 	textureName = { texture ->
 		when (texture) {
 			AppTexture.FLAT -> "Clean"
-			AppTexture.GLASS -> "Glass"
+			AppTexture.EMBOSS -> "Embossed"
 			AppTexture.PAPER -> "Paper"
 		}
 	},
@@ -454,7 +454,7 @@ private val ZH = EN.copy(
 	textureName = { texture ->
 		when (texture) {
 			AppTexture.FLAT -> "纯净"
-			AppTexture.GLASS -> "玻璃"
+			AppTexture.EMBOSS -> "浮雕"
 			AppTexture.PAPER -> "纸感"
 		}
 	},
@@ -644,7 +644,7 @@ private val JA = EN.copy(
 	textureName = { texture ->
 		when (texture) {
 			AppTexture.FLAT -> "クリーン"
-			AppTexture.GLASS -> "ガラス"
+			AppTexture.EMBOSS -> "エンボス"
 			AppTexture.PAPER -> "ペーパー"
 		}
 	},

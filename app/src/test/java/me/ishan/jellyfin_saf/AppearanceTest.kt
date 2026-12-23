@@ -69,11 +69,11 @@ class AppearanceTest {
 	
 	@Test
 	fun textureIdsAndLabels() {
-		assertEquals(listOf("flat", "glass", "paper"), AppTexture.entries.map { it.id })
+		assertEquals(listOf("flat", "emboss", "paper"), AppTexture.entries.map { it.id })
 		assertEquals(AppTexture.FLAT, AppTexture.fromId("flat"))
-		assertEquals(AppTexture.GLASS, AppTexture.fromId("glass"))
+		assertEquals(AppTexture.EMBOSS, AppTexture.fromId("emboss"))
 		assertEquals(AppTexture.PAPER, AppTexture.fromId("paper"))
-		assertNull(AppTexture.fromId("emboss"))
+		assertNull(AppTexture.fromId("glass"))
 		assertNull(AppTexture.fromId("mist"))
 		assertNull(AppTexture.fromId("unknown"))
 	}
@@ -84,13 +84,14 @@ class AppearanceTest {
 		assertEquals(AppTexture.FLAT, resolveTexture(""))
 		assertEquals(AppTexture.FLAT, resolveTexture("something-old"))
 		assertEquals(AppTexture.FLAT, resolveTexture("flat"))
-		assertEquals(AppTexture.GLASS, resolveTexture("glass"))
+		assertEquals(AppTexture.EMBOSS, resolveTexture("glass"))
 		assertEquals(AppTexture.PAPER, resolveTexture("paper"))
 	}
 
 	@Test
-	fun legacyTexturesMigrateToPaper() {
-		assertEquals(AppTexture.PAPER, resolveTexture("emboss"))
+	fun legacyTexturesMigrate() {
+		assertEquals(AppTexture.EMBOSS, resolveTexture("emboss"))
+		assertEquals(AppTexture.EMBOSS, resolveTexture("glass"))
 		assertEquals(AppTexture.PAPER, resolveTexture("mist"))
 	}
 	
@@ -104,21 +105,21 @@ class AppearanceTest {
 		assertEquals("Deep blue", en.paletteName(AppPalette.DARK_BLUE))
 		assertEquals("Texture", en.textureLabel)
 		assertEquals("Clean", en.textureName(AppTexture.FLAT))
-		assertEquals("Glass", en.textureName(AppTexture.GLASS))
+		assertEquals("Embossed", en.textureName(AppTexture.EMBOSS))
 		assertEquals("Paper", en.textureName(AppTexture.PAPER))
 		
 		assertEquals("配色", zh.paletteLabel)
 		assertEquals("深海蓝", zh.paletteName(AppPalette.DARK_BLUE))
 		assertEquals("质感", zh.textureLabel)
 		assertEquals("纯净", zh.textureName(AppTexture.FLAT))
-		assertEquals("玻璃", zh.textureName(AppTexture.GLASS))
+		assertEquals("浮雕", zh.textureName(AppTexture.EMBOSS))
 		assertEquals("纸感", zh.textureName(AppTexture.PAPER))
 		
 		assertEquals("配色", ja.paletteLabel)
 		assertEquals("ディープブルー", ja.paletteName(AppPalette.DARK_BLUE))
 		assertEquals("質感", ja.textureLabel)
 		assertEquals("クリーン", ja.textureName(AppTexture.FLAT))
-		assertEquals("ガラス", ja.textureName(AppTexture.GLASS))
+		assertEquals("エンボス", ja.textureName(AppTexture.EMBOSS))
 		assertEquals("ペーパー", ja.textureName(AppTexture.PAPER))
 	}
 }

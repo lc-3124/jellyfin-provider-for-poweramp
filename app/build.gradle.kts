@@ -21,7 +21,7 @@ android {
 		minSdk = 26
 		targetSdk = 36
 		versionName = "1.0.5"
-		versionCode = 58
+		versionCode = 59
 		
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 		
@@ -76,7 +76,6 @@ dependencies {
 	implementation(libs.jellyfin.model)
 	implementation(libs.shizuku.api)
 	implementation(libs.shizuku.provider)
-	implementation(libs.haze)
 	implementation(libs.slf4j.android)
 	implementation(libs.slf4j.api)
 	ksp("androidx.room:room-compiler:2.8.4")

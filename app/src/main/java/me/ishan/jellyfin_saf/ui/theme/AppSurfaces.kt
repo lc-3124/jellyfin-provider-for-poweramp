@@ -66,7 +66,7 @@ private fun paperShadow(palette: AppPalette): Color =
 // 下沉 = 更深的底色 + 内圈渐变阴影（左上暗 → 透明 → 右下亮）。
 // ---------------------------------------------------------------------------
 
-private const val SOFT_LIFT_DARK = 0.05f
+private const val SOFT_LIFT_DARK = 0.055f
 
 private fun softRaisedFill(palette: AppPalette): Color {
 	val scheme = palette.colorScheme
@@ -84,16 +84,16 @@ private fun embossAccentFill(palette: AppPalette): Color =
 
 private fun softLightShadow(palette: AppPalette, onColor: Boolean = false): Color =
 	if (palette.isDark) {
-		Color.White.copy(alpha = if (onColor) 0.07f else 0.10f)
+		Color.White.copy(alpha = if (onColor) 0.09f else 0.12f)
 	} else {
-		Color.White.copy(alpha = 0.70f)
+		Color.White.copy(alpha = 0.85f)
 	}
 
 private fun softDarkShadow(palette: AppPalette): Color =
 	if (palette.isDark) {
-		Color.Black.copy(alpha = 0.85f)
+		Color.Black.copy(alpha = 0.90f)
 	} else {
-		palette.colorScheme.onSurface.copy(alpha = 0.26f)
+		palette.colorScheme.onSurface.copy(alpha = 0.30f)
 	}
 
 /** 纸感/浮雕/实色的统一圆角：纸感更方，其他保持原圆角。 */
@@ -192,10 +192,11 @@ private fun Modifier.softRaised(
 	large: Boolean,
 	onColor: Boolean = false
 ): Modifier {
-	val distance = if (large) 5.dp else 3.dp
-	val blur = if (large) 14.dp else 8.dp
+	val distance = if (large) 6.dp else 3.dp
+	val blur = if (large) 16.dp else 9.dp
 	val light = softLightShadow(palette, onColor)
 	val dark = softDarkShadow(palette)
+	val isDark = palette.isDark
 	return this
 		.dropShadow(
 			shape = shape,
@@ -217,7 +218,18 @@ private fun Modifier.softRaised(
 		)
 		.drawBehind {
 			val px = cornerRadius.toPx()
-			drawRoundRect(color = fill, cornerRadius = CornerRadius(px, px))
+			val corner = CornerRadius(px, px)
+			// 无描边的轻微曲面明暗：左上略亮、右下略暗，让凸起更像从底面鼓起。
+			val top = lerp(fill, Color.White, if (isDark) 0.06f else 0.22f)
+			val bottom = lerp(fill, Color.Black, if (isDark) 0.05f else 0.035f)
+			drawRoundRect(
+				brush = Brush.linearGradient(
+					colors = listOf(top, fill, bottom),
+					start = Offset.Zero,
+					end = Offset(size.width, size.height)
+				),
+				cornerRadius = corner
+			)
 		}
 }
 
@@ -250,14 +262,14 @@ fun Modifier.appWellSurface(
 	val dark = palette.isDark
 	val shape = RoundedCornerShape(cornerRadius)
 	val wellFill = fillColor ?: if (dark) {
-		lerp(scheme.background, Color.Black, 0.18f)
+		lerp(scheme.background, Color.Black, 0.22f)
 	} else {
-		lerp(scheme.background, Color.Black, 0.025f)
+		lerp(scheme.background, Color.Black, 0.03f)
 	}
-	val insetDark = if (dark) Color.Black.copy(alpha = 0.85f)
-	else scheme.onSurface.copy(alpha = 0.26f)
-	val insetLight = if (dark) Color.White.copy(alpha = 0.10f)
-	else Color.White.copy(alpha = 0.70f)
+	val insetDark = if (dark) Color.Black.copy(alpha = 0.90f)
+	else scheme.onSurface.copy(alpha = 0.30f)
+	val insetLight = if (dark) Color.White.copy(alpha = 0.12f)
+	else Color.White.copy(alpha = 0.85f)
 	return this
 		.clip(shape)
 		.drawBehind {
@@ -269,7 +281,7 @@ fun Modifier.appWellSurface(
 				drawRoundRect(color = wellFill, cornerRadius = corner)
 			}
 			// SoftSpec 按下态：内圈渐变阴影（左上深 → 透明 → 右下浅），宽度 distance（2.5dp）
-			val stroke = 2.5.dp.toPx()
+			val stroke = 3.dp.toPx()
 			val half = stroke / 2f
 			drawRoundRect(
 				brush = Brush.linearGradient(

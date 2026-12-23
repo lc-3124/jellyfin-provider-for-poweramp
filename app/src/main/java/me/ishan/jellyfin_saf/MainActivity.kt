@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +59,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -77,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -90,6 +95,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -449,7 +455,18 @@ fun JellyfinSettings(
 			)
 			IconButton(
 				onClick = { showInfo = true },
-				modifier = Modifier.size(48.dp)
+				modifier = Modifier
+					.size(48.dp)
+					.then(
+						if (isEmboss) {
+							Modifier.appRaisedSurface(
+								fill = MaterialTheme.colorScheme.surfaceVariant,
+								cornerRadius = 48.dp
+							)
+						} else {
+							Modifier
+						}
+					)
 			) {
 				Icon(
 					imageVector = Icons.Filled.Info,
@@ -597,34 +614,31 @@ fun JellyfinSettings(
 				}
 			}
 		} else {
-			OutlinedTextField(
+			LoginField(
 				value = url,
 				onValueChange = { url = it },
-				label = { Text(t.urlLabel) },
-				placeholder = { Text("https://jellyfin.example.com") },
-				modifier = Modifier.fillMaxWidth(),
-				singleLine = true
+				label = t.urlLabel,
+				placeholder = "https://jellyfin.example.com",
+				isEmboss = isEmboss
 			)
 			
 			Spacer(modifier = Modifier.height(6.dp))
 			
-			OutlinedTextField(
+			LoginField(
 				value = username,
 				onValueChange = { username = it },
-				label = { Text(t.usernameLabel) },
-				modifier = Modifier.fillMaxWidth(),
-				singleLine = true
+				label = t.usernameLabel,
+				isEmboss = isEmboss
 			)
 			
 			Spacer(modifier = Modifier.height(6.dp))
 			
-			OutlinedTextField(
+			LoginField(
 				value = password,
 				onValueChange = { password = it },
-				label = { Text(t.passwordLabel) },
-				modifier = Modifier.fillMaxWidth(),
-				visualTransformation = PasswordVisualTransformation(),
-				singleLine = true
+				label = t.passwordLabel,
+				password = true,
+				isEmboss = isEmboss
 			)
 			
 			Spacer(modifier = Modifier.height(14.dp))
@@ -662,7 +676,40 @@ fun JellyfinSettings(
 					}
 				},
 				enabled = !isLoading && url.isNotBlank() && username.isNotBlank(),
-				modifier = Modifier.fillMaxWidth()
+				modifier = Modifier
+					.fillMaxWidth()
+					.then(
+						if (isEmboss) {
+							val fill = if (!isLoading && url.isNotBlank() && username.isNotBlank()) {
+								MaterialTheme.colorScheme.primary
+							} else {
+								MaterialTheme.colorScheme.surfaceVariant
+							}
+							Modifier
+								.height(50.dp)
+								.appRaisedSurface(fill = fill, cornerRadius = 16.dp)
+						} else {
+							Modifier
+						}
+					),
+				shape = appCornerShape(16.dp),
+				elevation = ButtonDefaults.buttonElevation(
+					defaultElevation = 0.dp,
+					pressedElevation = 0.dp,
+					focusedElevation = 0.dp,
+					hoveredElevation = 0.dp,
+					disabledElevation = 0.dp
+				),
+				colors = if (isEmboss) {
+					ButtonDefaults.buttonColors(
+						containerColor = Color.Transparent,
+						contentColor = MaterialTheme.colorScheme.onPrimary,
+						disabledContainerColor = Color.Transparent,
+						disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+					)
+				} else {
+					ButtonDefaults.buttonColors()
+				}
 			) {
 				if (isLoading) {
 					CircularProgressIndicator(
@@ -736,13 +783,13 @@ fun JellyfinSettings(
 		)
 		Spacer(modifier = Modifier.height(6.dp))
 		if (isEmboss) {
-			// 浮雕：整条音质轨道下沉，选中的档位浮起来。
+			// 浮雕：整条音质轨道下沉，选中的档位浮起来；按下时键帽短暂沉入槽内。
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
 					.appWellSurface(cornerRadius = 26.dp)
-					.padding(4.dp),
-				horizontalArrangement = Arrangement.spacedBy(4.dp)
+					.padding(5.dp),
+				horizontalArrangement = Arrangement.spacedBy(5.dp)
 			) {
 				AudioQuality.entries.reversed().forEach { option ->
 					val selected = quality == option
@@ -751,19 +798,33 @@ fun JellyfinSettings(
 						AudioQuality.MEDIUM -> t.medium
 						AudioQuality.LOW -> t.low
 					}
-					val shape = appCornerShape(24.dp)
+					val interaction = remember(option) { MutableInteractionSource() }
+					val pressed by interaction.collectIsPressedAsState()
+					val surfaceModifier = when {
+						selected && pressed -> Modifier.appWellSurface(
+							cornerRadius = 20.dp,
+							fillColor = MaterialTheme.colorScheme.primary
+						)
+						selected -> Modifier.appRaisedSurface(
+							fill = MaterialTheme.colorScheme.primary,
+							cornerRadius = 20.dp
+						)
+						else -> Modifier
+					}
 					Box(
 						modifier = Modifier
 							.weight(1f)
-							.height(42.dp)
-							.clip(shape)
-							.then(
-								if (selected) Modifier.appRaisedSurface(
-									fill = MaterialTheme.colorScheme.primary,
-									cornerRadius = 24.dp
-								) else Modifier
-							)
+							.height(40.dp)
+							.then(surfaceModifier)
+							.graphicsLayer {
+								if (pressed) {
+									scaleX = 0.96f
+									scaleY = 0.96f
+								}
+							}
 							.clickable(
+								interactionSource = interaction,
+								indication = null,
 								role = Role.Button,
 								onClick = {
 									quality = option
@@ -897,8 +958,27 @@ fun JellyfinSettings(
 		
 		// Complete partially downloaded tracks
 		val completeEnabled = !isCompleting && !isEvicting && !isSyncing && isAuthenticated
-		val completeFill = if (completeEnabled) MaterialTheme.colorScheme.primary
-		else MaterialTheme.colorScheme.surfaceVariant
+		val completeInteraction = remember { MutableInteractionSource() }
+		val completePressed by completeInteraction.collectIsPressedAsState()
+		val completeSurface = when {
+			!isEmboss -> Modifier
+			completeEnabled && completePressed -> Modifier
+				.height(48.dp)
+				.appWellSurface(
+					cornerRadius = 16.dp,
+					fillColor = MaterialTheme.colorScheme.primary
+				)
+			completeEnabled -> Modifier
+				.height(48.dp)
+				.appRaisedSurface(
+					fill = MaterialTheme.colorScheme.primary,
+					cornerRadius = 16.dp
+				)
+			else -> Modifier
+				.height(48.dp)
+				.clip(appCornerShape(16.dp))
+				.background(MaterialTheme.colorScheme.surfaceVariant)
+		}
 		Button(
 			onClick = {
 				isCompleting = true
@@ -925,16 +1005,15 @@ fun JellyfinSettings(
 			},
 			modifier = Modifier
 				.fillMaxWidth()
-				.then(
-					if (isEmboss) {
-						Modifier
-							.height(48.dp)
-							.appRaisedSurface(fill = completeFill, cornerRadius = 16.dp)
-					} else {
-						Modifier
+				.then(completeSurface)
+				.graphicsLayer {
+					if (isEmboss && completeEnabled && completePressed) {
+						scaleX = 0.985f
+						scaleY = 0.985f
 					}
-				),
+				},
 			enabled = completeEnabled,
+			interactionSource = completeInteraction,
 			shape = appCornerShape(16.dp),
 			elevation = ButtonDefaults.buttonElevation(
 				defaultElevation = 0.dp,
@@ -1434,10 +1513,18 @@ private fun EntryCard(
 	onClick: () -> Unit
 ) {
 	val contentAlpha = if (enabled || busy) 1f else 0.45f
+	val emboss = LocalAppTexture.current == AppTexture.EMBOSS
+	val interaction = remember { MutableInteractionSource() }
+	val pressed by interaction.collectIsPressedAsState()
+	val cardSurface = if (emboss && enabled && pressed) {
+		Modifier.appWellSurface(cornerRadius = 16.dp)
+	} else {
+		Modifier.appCardSurface(cornerRadius = 16.dp)
+	}
 	Card(
 		modifier = Modifier
 			.fillMaxWidth()
-			.appCardSurface(cornerRadius = 16.dp),
+			.then(cardSurface),
 		shape = appCornerShape(16.dp),
 		colors = CardDefaults.cardColors(
 			containerColor = Color.Transparent,
@@ -1450,6 +1537,8 @@ private fun EntryCard(
 				modifier = Modifier
 					.fillMaxWidth()
 					.clickable(
+						interactionSource = interaction,
+						indication = if (emboss) null else LocalIndication.current,
 						enabled = enabled,
 						role = Role.Button,
 						onClick = onClick
@@ -1472,12 +1561,24 @@ private fun EntryCard(
 						strokeWidth = 2.dp
 					)
 				} else {
-					Icon(
-						imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-						contentDescription = null,
-						tint = MaterialTheme.colorScheme.onSurfaceVariant,
-						modifier = Modifier.size(20.dp)
-					)
+					val arrowModifier = if (emboss) {
+						Modifier
+							.size(30.dp)
+							.appRaisedSurface(
+								fill = MaterialTheme.colorScheme.surfaceVariant,
+								cornerRadius = 50.dp
+							)
+					} else {
+						Modifier
+					}
+					Box(modifier = arrowModifier, contentAlignment = Alignment.Center) {
+						Icon(
+							imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+							contentDescription = null,
+							tint = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.size(if (emboss) 18.dp else 20.dp)
+						)
+					}
 				}
 			}
 			AnimatedVisibility(visible = busy && progress.isNotBlank()) {
@@ -1528,6 +1629,48 @@ private fun MenuOption(
 }
 
 @Composable
+private fun LoginField(
+	value: String,
+	onValueChange: (String) -> Unit,
+	label: String,
+	placeholder: String? = null,
+	password: Boolean = false,
+	isEmboss: Boolean
+) {
+	val transformation = if (password) PasswordVisualTransformation() else VisualTransformation.None
+	if (isEmboss) {
+		OutlinedTextField(
+			value = value,
+			onValueChange = onValueChange,
+			label = { Text(label) },
+			placeholder = placeholder?.let { { Text(it) } },
+			modifier = Modifier
+				.fillMaxWidth()
+				.appWellSurface(cornerRadius = 14.dp),
+			shape = appCornerShape(14.dp),
+			visualTransformation = transformation,
+			singleLine = true,
+			colors = OutlinedTextFieldDefaults.colors(
+				focusedBorderColor = Color.Transparent,
+				unfocusedBorderColor = Color.Transparent,
+				disabledBorderColor = Color.Transparent,
+				errorBorderColor = Color.Transparent
+			)
+		)
+	} else {
+		OutlinedTextField(
+			value = value,
+			onValueChange = onValueChange,
+			label = { Text(label) },
+			placeholder = placeholder?.let { { Text(it) } },
+			modifier = Modifier.fillMaxWidth(),
+			visualTransformation = transformation,
+			singleLine = true
+		)
+	}
+}
+
+@Composable
 private fun EmbossPillButton(
 	text: String,
 	onClick: () -> Unit,
@@ -1538,21 +1681,39 @@ private fun EmbossPillButton(
 ) {
 	val scheme = MaterialTheme.colorScheme
 	val texture = LocalAppTexture.current
+	val emboss = texture == AppTexture.EMBOSS
 	val fill = if (primary) scheme.primary else scheme.surfaceVariant
 	val contentColor = if (primary) scheme.onPrimary else scheme.onSurface
 	val shape = appCornerShape(50.dp)
-	val surfaceModifier = if (texture == AppTexture.EMBOSS) {
-		Modifier.appRaisedSurface(fill = fill, cornerRadius = 50.dp)
-	} else {
-		Modifier.background(fill, shape)
+	val interaction = remember { MutableInteractionSource() }
+	val pressed by interaction.collectIsPressedAsState()
+	val surfaceModifier = when {
+		emboss && enabled && pressed -> Modifier.appWellSurface(
+			cornerRadius = 50.dp,
+			fillColor = fill
+		)
+		emboss && enabled -> Modifier.appRaisedSurface(fill = fill, cornerRadius = 50.dp)
+		emboss -> Modifier.clip(shape).background(fill)
+		else -> Modifier.clip(shape).background(fill, shape)
 	}
 	Row(
 		modifier = modifier
 			.heightIn(min = 40.dp)
-			.clip(shape)
 			.then(surfaceModifier)
-			.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-			.alpha(if (enabled) 1f else 0.5f)
+			.graphicsLayer {
+				if (emboss && pressed && enabled) {
+					scaleX = 0.97f
+					scaleY = 0.97f
+				}
+			}
+			.clickable(
+				interactionSource = interaction,
+				indication = if (emboss) null else LocalIndication.current,
+				enabled = enabled,
+				role = Role.Button,
+				onClick = onClick
+			)
+			.alpha(if (enabled) 1f else 0.45f)
 			.padding(horizontal = 14.dp, vertical = 8.dp),
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = Arrangement.Center
@@ -1594,6 +1755,7 @@ private fun LibraryStatsRow(
 	onRelogin: () -> Unit
 ) {
 	val display = resolveLibraryStatsDisplay(state)
+	val emboss = LocalAppTexture.current == AppTexture.EMBOSS
 	Column(
 		modifier = Modifier
 			.fillMaxWidth()
@@ -1621,13 +1783,24 @@ private fun LibraryStatsRow(
 					} else {
 						IconButton(
 							onClick = onRefresh,
-							modifier = Modifier.size(28.dp)
+							modifier = Modifier
+								.size(if (emboss) 36.dp else 28.dp)
+								.then(
+									if (emboss) {
+										Modifier.appRaisedSurface(
+											fill = MaterialTheme.colorScheme.surfaceVariant,
+											cornerRadius = 50.dp
+										)
+									} else {
+										Modifier
+									}
+								)
 						) {
 							Icon(
 								imageVector = Icons.Filled.Refresh,
 								contentDescription = t.libraryStatsRefresh,
 								tint = MaterialTheme.colorScheme.onSurfaceVariant,
-								modifier = Modifier.size(18.dp)
+								modifier = Modifier.size(if (emboss) 18.dp else 18.dp)
 							)
 						}
 					}
@@ -1735,11 +1908,21 @@ private fun CacheStatsTable(
 	val songs = breakdown.completeSongsNum + breakdown.partialSongsNum
 	val numberStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
 	val bodyNumberStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+	val emboss = LocalAppTexture.current == AppTexture.EMBOSS
+	val interaction = remember { MutableInteractionSource() }
+	val pressed by interaction.collectIsPressedAsState()
+	val cardSurface = if (emboss && pressed) {
+		Modifier.appWellSurface(cornerRadius = 16.dp)
+	} else {
+		Modifier.appCardSurface(cornerRadius = 16.dp)
+	}
 	Card(
 		modifier = Modifier
 			.fillMaxWidth()
-			.appCardSurface(cornerRadius = 16.dp)
+			.then(cardSurface)
 			.clickable(
+				interactionSource = interaction,
+				indication = if (emboss) null else LocalIndication.current,
 				onClickLabel = t.refreshStats,
 				role = Role.Button,
 				onClick = onRefresh
@@ -1764,18 +1947,42 @@ private fun CacheStatsTable(
 					fontWeight = FontWeight.SemiBold,
 					modifier = Modifier.weight(1f)
 				)
-				Icon(
-					imageVector = Icons.Filled.Refresh,
-					contentDescription = null,
-					tint = MaterialTheme.colorScheme.onSurfaceVariant,
-					modifier = Modifier.size(20.dp)
-				)
+				val refreshBadge = if (emboss) {
+					Modifier
+						.size(30.dp)
+						.appRaisedSurface(
+							fill = MaterialTheme.colorScheme.surfaceVariant,
+							cornerRadius = 50.dp
+						)
+				} else {
+					Modifier.size(20.dp)
+				}
+				Box(modifier = refreshBadge, contentAlignment = Alignment.Center) {
+					Icon(
+						imageVector = Icons.Filled.Refresh,
+						contentDescription = null,
+						tint = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.size(if (emboss) 17.dp else 20.dp)
+					)
+				}
 			}
 			SubtleDivider()
 			Row(
 				modifier = Modifier
 					.fillMaxWidth()
-					.padding(horizontal = 8.dp, vertical = 7.dp)
+					.then(
+						if (emboss) {
+							Modifier
+								.padding(horizontal = 10.dp, vertical = 6.dp)
+								.appWellSurface(cornerRadius = 14.dp)
+						} else {
+							Modifier
+						}
+					)
+					.padding(
+						horizontal = if (emboss) 6.dp else 8.dp,
+						vertical = if (emboss) 8.dp else 7.dp
+					)
 			) {
 				listOf(AudioQuality.LOSSLESS, AudioQuality.MEDIUM, AudioQuality.LOW).forEach { q ->
 					Column(
@@ -1872,8 +2079,20 @@ private fun PaletteSwatch(
 ) {
 	val shape = RoundedCornerShape(12.dp)
 	val scheme = palette.colorScheme
-	Box(
-		modifier = modifier
+	val emboss = LocalAppTexture.current == AppTexture.EMBOSS
+	val baseModifier = if (emboss) {
+		modifier
+			.height(48.dp)
+			.appRaisedSurface(fill = scheme.background, cornerRadius = 12.dp)
+			.then(
+				if (selected) {
+					Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, shape)
+				} else {
+					Modifier
+				}
+			)
+	} else {
+		modifier
 			.height(48.dp)
 			.clip(shape)
 			.background(scheme.background)
@@ -1883,6 +2102,9 @@ private fun PaletteSwatch(
 				else MaterialTheme.colorScheme.outline,
 				shape = shape
 			)
+	}
+	Box(
+		modifier = baseModifier
 			.semantics { contentDescription = label }
 			.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
 			.padding(6.dp)

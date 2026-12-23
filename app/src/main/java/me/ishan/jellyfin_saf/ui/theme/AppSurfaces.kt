@@ -12,19 +12,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.shadow.Shadow as ComposeShadow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 
@@ -58,15 +59,42 @@ private fun paperInk(palette: AppPalette): Color =
 private fun paperShadow(palette: AppPalette): Color =
 	if (palette.isDark) Color.Black.copy(alpha = 0.72f) else Color(0xFF1D1B17).copy(alpha = 0.30f)
 
-/** 浮雕（OpenCode Soft）：卡片用略亮的 tonal 填充 + 右下柔和阴影，不加描边和光晕。 */
-private fun embossCardFill(palette: AppPalette): Color =
-	lerp(palette.colorScheme.surfaceVariant, Color.White, if (palette.isDark) 0.035f else 0f)
+// ---------------------------------------------------------------------------
+// 浮雕 Embossed = OpenCode Mobile 的 Soft 风格
+//
+// 规则（对应 SoftSpec）：默认没有描边；凸起 = 底色（暗色加 5% 白）+ 左上浅阴影 + 右下深阴影；
+// 下沉 = 更深的底色 + 内圈渐变阴影（左上暗 → 透明 → 右下亮）。
+// ---------------------------------------------------------------------------
+
+private const val SOFT_LIFT_DARK = 0.05f
+
+private fun softRaisedFill(palette: AppPalette): Color {
+	val scheme = palette.colorScheme
+	return if (palette.isDark) {
+		lerp(scheme.background, Color.White, SOFT_LIFT_DARK)
+	} else {
+		scheme.background
+	}
+}
+
+private fun embossCardFill(palette: AppPalette): Color = softRaisedFill(palette)
 
 private fun embossAccentFill(palette: AppPalette): Color =
-	lerp(palette.colorScheme.primaryContainer, embossCardFill(palette), 0.25f)
+	lerp(palette.colorScheme.primaryContainer, softRaisedFill(palette), 0.15f)
 
-private fun embossDarkShadow(palette: AppPalette): Color =
-	if (palette.isDark) Color.Black.copy(alpha = 0.82f) else Color.Black.copy(alpha = 0.26f)
+private fun softLightShadow(palette: AppPalette, onColor: Boolean = false): Color =
+	if (palette.isDark) {
+		Color.White.copy(alpha = if (onColor) 0.07f else 0.10f)
+	} else {
+		Color.White.copy(alpha = 0.70f)
+	}
+
+private fun softDarkShadow(palette: AppPalette): Color =
+	if (palette.isDark) {
+		Color.Black.copy(alpha = 0.85f)
+	} else {
+		palette.colorScheme.onSurface.copy(alpha = 0.26f)
+	}
 
 /** 纸感/浮雕/实色的统一圆角：纸感更方，其他保持原圆角。 */
 private fun mappedCorner(texture: AppTexture, requested: Dp): Dp =
@@ -87,7 +115,7 @@ fun appPillShape(): RoundedCornerShape {
 	}
 }
 
-/** 页面根部背景：纯净纯色、浮雕轻微上下渐变、纸感暖纸底 + 网点。 */
+/** 页面根部背景：纯净纯色、浮雕纯色、纸感暖纸底 + 网点。 */
 @Composable
 fun AppBackdrop(modifier: Modifier = Modifier) {
 	val palette = LocalAppPalette.current
@@ -155,40 +183,45 @@ private fun DrawScope.drawRoundedBorder(
 	)
 }
 
-/** 用原生 shadowLayer 画一组软阴影并在最上层补卡片填充。 */
-private fun DrawScope.drawSoftEmboss(
+/** OpenCode Soft 的凸起：左上浅阴影 (-d,-d) + 右下深阴影 (+d,+d)，真实高斯模糊，无光晕、无描边。 */
+private fun Modifier.softRaised(
+	palette: AppPalette,
+	shape: Shape,
 	fill: Color,
 	cornerRadius: Dp,
-	darkShadow: Color
-) {
-	val cornerPx = cornerRadius.toPx()
-	if (cornerPx <= 0f) return
-	drawIntoCanvas { canvas ->
-		val native = canvas.nativeCanvas
-		val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-		paint.color = fill.toArgb()
-		paint.setShadowLayer(14.dp.toPx(), 4.dp.toPx(), 5.dp.toPx(), darkShadow.toArgb())
-		native.drawRoundRect(0f, 0f, size.width, size.height, cornerPx, cornerPx, paint)
-		paint.clearShadowLayer()
-		paint.color = fill.toArgb()
-		native.drawRoundRect(0f, 0f, size.width, size.height, cornerPx, cornerPx, paint)
-	}
+	large: Boolean,
+	onColor: Boolean = false
+): Modifier {
+	val distance = if (large) 5.dp else 3.dp
+	val blur = if (large) 14.dp else 8.dp
+	val light = softLightShadow(palette, onColor)
+	val dark = softDarkShadow(palette)
+	return this
+		.dropShadow(
+			shape = shape,
+			shadow = ComposeShadow(
+				radius = blur,
+				spread = 0.dp,
+				offset = DpOffset(-distance, -distance),
+				color = light
+			)
+		)
+		.dropShadow(
+			shape = shape,
+			shadow = ComposeShadow(
+				radius = blur,
+				spread = 0.dp,
+				offset = DpOffset(distance, distance),
+				color = dark
+			)
+		)
+		.drawBehind {
+			val px = cornerRadius.toPx()
+			drawRoundRect(color = fill, cornerRadius = CornerRadius(px, px))
+		}
 }
 
-/** 浮雕的“凸起”：只用实色填充 + 右下方柔和暗影（无描边、无亮边、无光晕）。 */
-private fun DrawScope.drawRaisedEmboss(
-	fill: Color,
-	cornerRadius: Dp,
-	palette: AppPalette
-) {
-	drawSoftEmboss(
-		fill = fill,
-		cornerRadius = cornerRadius,
-		darkShadow = embossDarkShadow(palette)
-	)
-}
-
-/** 通用凸起表面（用于浮雕模式的选中项、按钮等）：填色 + 右下柔和暗影，无边框/光晕。 */
+/** 通用凸起表面（用于浮雕模式的选中项、按钮等）：填色 + 一对 Soft 阴影。 */
 @Composable
 fun Modifier.appRaisedSurface(
 	fill: Color,
@@ -198,13 +231,13 @@ fun Modifier.appRaisedSurface(
 	val palette = LocalAppPalette.current
 	val shape = RoundedCornerShape(cornerRadius)
 	return this
-		.drawBehind { drawRaisedEmboss(fill, cornerRadius, palette) }
+		.then(softRaised(palette, shape, fill, cornerRadius = cornerRadius, large = false))
 		.clip(shape)
 }
 
 /**
  * 下沉凹槽（用于浮雕模式的音质选择轨道、输入框等）：
- * 填充比页面底色更深，只保留左上内阴影，没有亮边和描边。
+ * 填充变深，内圈用左上暗 → 透明 → 右下亮的渐变阴影压出凹陷，无外发光、无描边。
  */
 @Composable
 fun Modifier.appWellSurface(
@@ -217,11 +250,14 @@ fun Modifier.appWellSurface(
 	val dark = palette.isDark
 	val shape = RoundedCornerShape(cornerRadius)
 	val wellFill = fillColor ?: if (dark) {
-		lerp(scheme.background, Color.Black, 0.38f)
+		lerp(scheme.background, Color.Black, 0.18f)
 	} else {
-		lerp(scheme.background, Color.Black, 0.075f)
+		lerp(scheme.background, Color.Black, 0.025f)
 	}
-	val darkInset = Color.Black.copy(alpha = if (dark) 0.62f else 0.22f)
+	val insetDark = if (dark) Color.Black.copy(alpha = 0.85f)
+	else scheme.onSurface.copy(alpha = 0.26f)
+	val insetLight = if (dark) Color.White.copy(alpha = 0.10f)
+	else Color.White.copy(alpha = 0.70f)
 	return this
 		.clip(shape)
 		.drawBehind {
@@ -232,16 +268,25 @@ fun Modifier.appWellSurface(
 			} else {
 				drawRoundRect(color = wellFill, cornerRadius = corner)
 			}
-			// 左上内阴影，形成凹槽（无亮边/无描边）
+			// SoftSpec 按下态：内圈渐变阴影（左上深 → 透明 → 右下浅），宽度 distance（2.5dp）
+			val stroke = 2.5.dp.toPx()
+			val half = stroke / 2f
 			drawRoundRect(
 				brush = Brush.linearGradient(
-					0f to darkInset,
-					0.42f to Color.Transparent,
-					1f to Color.Transparent,
+					listOf(insetDark, Color.Transparent, insetLight),
 					start = Offset.Zero,
 					end = Offset(size.width, size.height)
 				),
-				cornerRadius = corner
+				topLeft = Offset(half, half),
+				size = Size(
+					(size.width - stroke).coerceAtLeast(0f),
+					(size.height - stroke).coerceAtLeast(0f)
+				),
+				cornerRadius = CornerRadius(
+					(cornerPx - half).coerceAtLeast(0f),
+					(cornerPx - half).coerceAtLeast(0f)
+				),
+				style = Stroke(stroke)
 			)
 		}
 }
@@ -249,7 +294,7 @@ fun Modifier.appWellSurface(
 /**
  * 卡片表面（三种质感差异明显）：
  * - 纯净：暖中性底上的实色圆角卡片 + 细描边，无投影；
- * - 浮雕：OpenCode Soft 风格——贴近底色的卡片 + 左上高光/右下柔和阴影（无描边）；
+ * - 浮雕：OpenCode Soft——无描边，左上浅阴影 + 右下深阴影，像从页面里浮起来；
  * - 纸感：小圆角、深墨色粗描边、实心硬阴影偏移、暖纸底色。
  */
 @Composable
@@ -296,10 +341,9 @@ fun Modifier.appCardSurface(
 
 		AppTexture.EMBOSS -> {
 			val fill = fillOverride ?: if (accent) embossAccentFill(palette) else embossCardFill(palette)
-			this
-				.drawBehind { drawRaisedEmboss(fill, corner, palette) }
-				.clip(shape)
+			softRaised(palette, shape, fill, cornerRadius = corner, large = true).clip(shape)
 		}
+
 		AppTexture.FLAT -> {
 			val fill = fillOverride ?: if (accent) scheme.primaryContainer else scheme.surfaceVariant
 			val borderColor = scheme.outline.copy(alpha = if (dark) 0.28f else 0.18f)
@@ -313,43 +357,31 @@ fun Modifier.appCardSurface(
 	}
 }
 
-/** 旧布局渐变连接卡的外层投影（浮雕=柔和投影，纸感=轻投影，纯净=无）。 */
+/** 旧布局渐变连接卡的外层投影：纯净=无，浮雕=无（连接卡本身是下沉井），纸感=浅色轻投影。 */
 @Composable
 fun Modifier.appSurfaceShadow(cornerRadius: Dp = 24.dp): Modifier {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
-	if (texture == AppTexture.FLAT) return this
+	if (texture != AppTexture.PAPER) return this
 	val shape = RoundedCornerShape(mappedCorner(texture, cornerRadius))
-	return when (texture) {
-		AppTexture.EMBOSS -> this
-		AppTexture.PAPER -> if (palette.isDark) this else shadow(
-			elevation = 3.dp,
-			shape = shape,
-			clip = false
-		)
-		else -> this
-	}
+	return if (palette.isDark) this else shadow(elevation = 3.dp, shape = shape, clip = false)
 }
 
-/** 旧布局渐变连接卡的内层描边（浮雕=细高光边，纸感=墨色粗边，纯净=无）。 */
+/** 旧布局渐变连接卡的内层描边：纯净/浮雕=无，纸感=墨色粗边。 */
 @Composable
 fun Modifier.appStatusSurface(cornerRadius: Dp = 24.dp): Modifier {
 	val palette = LocalAppPalette.current
 	val texture = LocalAppTexture.current
-	if (texture == AppTexture.FLAT) return this
+	if (texture != AppTexture.PAPER) return this
 	val shape = RoundedCornerShape(mappedCorner(texture, cornerRadius))
-	return when (texture) {
-		AppTexture.EMBOSS -> this
-		AppTexture.PAPER -> border(
-			1.6.dp,
-			paperInk(palette).copy(alpha = if (palette.isDark) 0.62f else 0.84f),
-			shape
-		)
-		else -> this
-	}
+	return border(
+		1.6.dp,
+		paperInk(palette).copy(alpha = if (palette.isDark) 0.62f else 0.84f),
+		shape
+	)
 }
 
-/** 质感小预览：直接画出三种质感的卡片差别，供「关于」弹窗选择。 */
+/** 质感小预览：三种质感的卡片差别。 */
 @Composable
 fun AppTexturePreview(
 	palette: AppPalette,
@@ -413,28 +445,21 @@ private fun DrawScope.drawTexturePreview(palette: AppPalette, texture: AppTextur
 			)
 		}
 		AppTexture.EMBOSS -> {
-			drawIntoCanvas { canvas ->
-				val native = canvas.nativeCanvas
-				val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-				val fill = embossCardFill(palette)
-				fun layer(color: Color, dx: Float, dy: Float, blur: Float) {
-					paint.color = fill.toArgb()
-					paint.setShadowLayer(blur, dx, dy, color.toArgb())
-					native.drawRoundRect(
-						cardTopLeft.x, cardTopLeft.y,
-						cardTopLeft.x + cardW, cardTopLeft.y + cardH,
-						cardCorner.x, cardCorner.y, paint
-					)
-				}
-				layer(embossDarkShadow(palette), 2.5f, 2.5f, 6f)
-				paint.clearShadowLayer()
-				paint.color = fill.toArgb()
-				native.drawRoundRect(
-					cardTopLeft.x, cardTopLeft.y,
-					cardTopLeft.x + cardW, cardTopLeft.y + cardH,
-					cardCorner.x, cardCorner.y, paint
-				)
-			}
+			val fill = embossCardFill(palette)
+			// 预览里用柔和的偏移色块近似左上浅影 + 右下深影
+			drawRoundRect(
+				color = softLightShadow(palette),
+				topLeft = Offset(cardTopLeft.x - 1.5.dp.toPx(), cardTopLeft.y - 1.5.dp.toPx()),
+				size = Size(cardW, cardH),
+				cornerRadius = cardCorner
+			)
+			drawRoundRect(
+				color = softDarkShadow(palette),
+				topLeft = Offset(cardTopLeft.x + 2.5.dp.toPx(), cardTopLeft.y + 2.5.dp.toPx()),
+				size = Size(cardW, cardH),
+				cornerRadius = cardCorner
+			)
+			drawRoundRect(color = fill, topLeft = cardTopLeft, size = Size(cardW, cardH), cornerRadius = cardCorner)
 		}
 		AppTexture.FLAT -> {
 			drawRoundRect(color = scheme.surfaceVariant, topLeft = cardTopLeft, size = Size(cardW, cardH), cornerRadius = cardCorner)
@@ -450,7 +475,7 @@ private fun DrawScope.drawTexturePreview(palette: AppPalette, texture: AppTextur
 	}
 }
 
-/** 统一弹窗容器：纯净用调色板 tonal 默认；浮雕用同底色 tonal + 柔和阴影；纸感用纸卡 + 墨边。 */
+/** 统一弹窗容器：纯净用调色板 tonal 默认；浮雕用 Soft 填充；纸感用纸卡 + 墨边。 */
 @Composable
 fun AppAlertDialog(
 	onDismissRequest: () -> Unit,

@@ -118,6 +118,9 @@ interface TrackDao {
     @Query("SELECT * FROM track_lyrics WHERE id = :id")
     fun getTrackLyricsById(id: UUID): TrackLyricsEntity?
 
+    @Query("SELECT * FROM track_lyrics")
+    fun getAllLyrics(): List<TrackLyricsEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertTrackLyrics(lyrics: TrackLyricsEntity)
 

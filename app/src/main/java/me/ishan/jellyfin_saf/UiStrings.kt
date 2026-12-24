@@ -177,7 +177,19 @@ data class UiStrings(
 	val pickerFixErrorCommand: String,
 	val pickerFixErrorVerify: String,
 	val pickerFixErrorUnknown: String,
-	val pickerFixInspectFailed: (String) -> String
+	val pickerFixInspectFailed: (String) -> String,
+	val cachePackageEntry: String,
+	val cachePackageExport: String,
+	val cachePackageExportDesc: String,
+	val cachePackageImport: String,
+	val cachePackageImportDesc: String,
+	val cachePackageExporting: (Int, Int, String) -> String,
+	val cachePackageImporting: (Int, Int) -> String,
+	val cachePackageExportDone: (Int, String) -> String,
+	val cachePackageImportDone: (Int, Int, Int) -> String,
+	val cachePackageEmpty: String,
+	val cachePackageFailed: (String) -> String,
+	val cachePackageCancelled: String
 )
 
 private val EN = UiStrings(
@@ -366,7 +378,19 @@ private val EN = UiStrings(
 	pickerFixErrorCommand = "package manager command failed",
 	pickerFixErrorVerify = "verification failed and changes were rolled back",
 	pickerFixErrorUnknown = "unexpected error",
-	pickerFixInspectFailed = { s -> "Could not detect the current picker: $s" }
+	pickerFixInspectFailed = { s -> "Could not detect the current picker: $s" },
+	cachePackageEntry = "Cache package (Import / Export)",
+	cachePackageExport = "Export cache package",
+	cachePackageExportDesc = "Pack complete cached music and artwork into a .zip file",
+	cachePackageImport = "Import cache package",
+	cachePackageImportDesc = "Merge cached music from a .zip into this device",
+	cachePackageExporting = { done, total, size -> "Exporting $done/$total tracks · $size" },
+	cachePackageImporting = { done, total -> "Importing $done/$total tracks" },
+	cachePackageExportDone = { n, size -> "Exported $n tracks ($size)" },
+	cachePackageImportDone = { imported, skipped, failed -> "Imported $imported · skipped $skipped · failed $failed" },
+	cachePackageEmpty = "No complete cached tracks to export",
+	cachePackageFailed = { msg -> "Cache package failed: $msg" },
+	cachePackageCancelled = "Cancelled"
 )
 
 private val ZH = EN.copy(
@@ -555,7 +579,19 @@ private val ZH = EN.copy(
 	pickerFixErrorCommand = "包管理命令执行失败",
 	pickerFixErrorVerify = "验证失败，已回滚更改",
 	pickerFixErrorUnknown = "未知错误",
-	pickerFixInspectFailed = { s -> "无法检测当前选择器：$s" }
+	pickerFixInspectFailed = { s -> "无法检测当前选择器：$s" },
+	cachePackageEntry = "缓存包（导入 / 导出）",
+	cachePackageExport = "导出缓存包",
+	cachePackageExportDesc = "把已完整缓存的音乐和封面打包成 .zip 文件",
+	cachePackageImport = "导入缓存包",
+	cachePackageImportDesc = "从 .zip 缓存包合并恢复音乐缓存到本机",
+	cachePackageExporting = { done, total, size -> "正在导出 $done/$total 首 · $size" },
+	cachePackageImporting = { done, total -> "正在导入 $done/$total 首" },
+	cachePackageExportDone = { n, size -> "已导出 $n 首（$size）" },
+	cachePackageImportDone = { imported, skipped, failed -> "导入 $imported 首 · 跳过 $skipped 首 · 失败 $failed 首" },
+	cachePackageEmpty = "没有已完整缓存的曲目可导出",
+	cachePackageFailed = { msg -> "缓存包操作失败：$msg" },
+	cachePackageCancelled = "已取消"
 )
 
 private val JA = EN.copy(
@@ -744,7 +780,19 @@ private val JA = EN.copy(
 	pickerFixErrorCommand = "パッケージ管理コマンドに失敗しました",
 	pickerFixErrorVerify = "検証に失敗したため変更を元に戻しました",
 	pickerFixErrorUnknown = "不明なエラー",
-	pickerFixInspectFailed = { s -> "現在のピッカーを検出できません：$s" }
+	pickerFixInspectFailed = { s -> "現在のピッカーを検出できません：$s" },
+	cachePackageEntry = "キャッシュパッケージ（インポート / エクスポート）",
+	cachePackageExport = "キャッシュパッケージをエクスポート",
+	cachePackageExportDesc = "完全にキャッシュされた楽曲とアートワークを .zip にまとめます",
+	cachePackageImport = "キャッシュパッケージをインポート",
+	cachePackageImportDesc = ".zip キャッシュパッケージから楽曲キャッシュをこの端末にマージします",
+	cachePackageExporting = { done, total, size -> "エクスポート中 $done/$total 曲 · $size" },
+	cachePackageImporting = { done, total -> "インポート中 $done/$total 曲" },
+	cachePackageExportDone = { n, size -> "$n 曲をエクスポートしました（$size）" },
+	cachePackageImportDone = { imported, skipped, failed -> "インポート $imported · スキップ $skipped · 失敗 $failed" },
+	cachePackageEmpty = "エクスポートできる完全なキャッシュ曲がありません",
+	cachePackageFailed = { msg -> "キャッシュパッケージの処理に失敗しました：$msg" },
+	cachePackageCancelled = "キャンセルしました"
 )
 
 enum class AppLanguage(val id: String) {

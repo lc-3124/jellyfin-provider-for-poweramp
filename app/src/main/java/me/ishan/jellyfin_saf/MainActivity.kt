@@ -4,6 +4,7 @@ package me.ishan.jellyfin_saf
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.os.StrictMode
 import android.provider.DocumentsContract
@@ -11,8 +12,10 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -101,6 +104,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -254,12 +260,203 @@ fun JellyfinSettings(
 	var isDeletingQuality by remember { mutableStateOf(false) }
 	var isScanning by remember { mutableStateOf(false) }
 	var scanProgress by remember { mutableStateOf("") }
+	var showCachePackageDialog by remember { mutableStateOf(false) }
+	var cachePkgBusy by remember { mutableStateOf(false) }
+	var cachePkgProgress by remember { mutableStateOf("") }
+	var cachePkgResult by remember { mutableStateOf<String?>(null) }
+	var cachePkgCancelFlag by remember { mutableStateOf(false) }
 	var statsState by remember {
 		mutableStateOf(LibraryStatsState(lastSuccess = manager.loadLastLibraryStats()))
 	}
 	var statsRefreshNonce by remember { mutableStateOf(0) }
 	val requestStatsRefresh: () -> Unit = {
 		if (!statsState.loading) statsRefreshNonce++
+	}
+	
+	val cachePackageManager = remember {
+		CachePackageManager(context.applicationContext, playbackManager)
+	}
+	
+	// 导入后的刷新：让 SAF 视图和统计立即看到恢复的缓存
+	val refreshAfterCachePackageImport: suspend () -> Unit = {
+		LocalLibrary.invalidate()
+		context.contentResolver.notifyChange(
+			DocumentsContract.buildRootsUri(
+				context.applicationContext.getString(R.string.documents_authority)
+			), null
+		)
+		val breakdown = withContext(Dispatchers.IO) { playbackManager.getCacheSizeBreakdown() }
+		val favourites = withContext(Dispatchers.IO) {
+			AppDatabase.getDatabase(context).trackDao().getFavouriteCount()
+		}
+		withContext(Dispatchers.Main) {
+			cacheBreakdown = breakdown
+			favouriteCount = favourites
+			statsRefreshNonce++
+		}
+	}
+	
+	// 仅当目标机还没配置服务器时才应用包内设置，避免覆盖现有设备配置
+	val applyImportedCacheSettings: (CachePackageSettings?) -> Unit = { settings ->
+		val unconfigured = manager.getUrl().isBlank() && manager.getUsername().isBlank()
+		if (settings != null && unconfigured) {
+			val restoredUrl = settings.serverUrl?.trim().orEmpty()
+			val restoredUser = settings.username?.trim().orEmpty()
+			if (restoredUrl.isNotBlank() || restoredUser.isNotBlank()) {
+				manager.restoreServerProfile(restoredUrl, restoredUser)
+				url = manager.getUrl()
+				username = manager.getUsername()
+				password = ""
+			}
+			settings.quality?.let { stored ->
+				AudioQuality.entries.firstOrNull { it.name == stored }?.let { restored ->
+					quality = restored
+					manager.setQuality(restored)
+				}
+			}
+			settings.maxCacheSizeMB?.takeIf { it > 0L }?.let { size ->
+				maxCacheSize = size.toString()
+				manager.setMaxCacheSize(size)
+				playbackManager.setMaxCacheSizeMB(size)
+			}
+			settings.language?.let { id ->
+				language = AppLanguage.fromId(id)
+				uiPrefs.edit().putString("language", id).apply()
+			}
+			settings.palette?.let { id ->
+				AppPalette.fromId(id)?.let { onPaletteChange(it) }
+			}
+			settings.texture?.let { id ->
+				AppTexture.fromId(id)?.let { onTextureChange(it) }
+			}
+		}
+	}
+	
+	val startCachePackageExport: (Uri?) -> Unit = { uri ->
+		if (uri != null) {
+			showCachePackageDialog = true
+			cachePkgBusy = true
+			cachePkgResult = null
+			cachePkgCancelFlag = false
+			cachePkgProgress = t.preparing
+			scope.launch {
+				try {
+					val settings = CachePackageSettings(
+						serverUrl = manager.getUrl().ifBlank { null },
+						username = manager.getUsername().ifBlank { null },
+						quality = manager.getQuality().name,
+						maxCacheSizeMB = manager.getMaxCacheSize(),
+						language = uiPrefs.getString("language", null),
+						palette = uiPrefs.getString(AppearanceKeys.PALETTE, null)
+							?: uiPrefs.getString(AppearanceKeys.LEGACY_STYLE, null),
+						texture = uiPrefs.getString(AppearanceKeys.TEXTURE, null)
+					)
+					val result = withContext(Dispatchers.IO) {
+						cachePackageManager.exportTo(
+							uri = uri,
+							settings = settings,
+							onProgress = { done, total, bytes ->
+								scope.launch(Dispatchers.Main) {
+									cachePkgProgress = t.cachePackageExporting(
+										done, total, formatFreedBytes(bytes)
+									)
+								}
+							},
+							isCancelled = { cachePkgCancelFlag }
+						)
+					}
+					withContext(Dispatchers.Main) {
+						cachePkgBusy = false
+						cachePkgProgress = ""
+						cachePkgResult = t.cachePackageExportDone(
+							result.tracks, formatFreedBytes(result.bytes)
+						)
+					}
+				} catch (_: CachePackageZip.CancelledException) {
+					withContext(Dispatchers.Main) {
+						cachePkgBusy = false
+						cachePkgProgress = ""
+						cachePkgResult = t.cachePackageCancelled
+					}
+				} catch (_: CachePackageZip.EmptyCacheException) {
+					withContext(Dispatchers.Main) {
+						cachePkgBusy = false
+						cachePkgProgress = ""
+						cachePkgResult = t.cachePackageEmpty
+					}
+				} catch (e: Exception) {
+					withContext(Dispatchers.Main) {
+						cachePkgBusy = false
+						cachePkgProgress = ""
+						cachePkgResult = t.cachePackageFailed(
+							e.message ?: e.javaClass.simpleName
+						)
+					}
+				}
+			}
+		}
+	}
+	
+	val startCachePackageImport: (Uri?) -> Unit = { uri ->
+		if (uri != null) {
+			showCachePackageDialog = true
+			cachePkgBusy = true
+			cachePkgResult = null
+			cachePkgCancelFlag = false
+			cachePkgProgress = t.preparing
+			scope.launch {
+				var importedStats: CachePackageZip.ImportStats? = null
+				var cancelled = false
+				var errorMessage: String? = null
+				var settingsToApply: CachePackageSettings? = null
+				try {
+					val result = withContext(Dispatchers.IO) {
+						cachePackageManager.importFrom(
+							uri = uri,
+							onProgress = { done, total ->
+								scope.launch(Dispatchers.Main) {
+									cachePkgProgress = t.cachePackageImporting(done, total)
+								}
+							},
+							isCancelled = { cachePkgCancelFlag },
+							onSettings = { settingsToApply = it }
+						)
+					}
+					importedStats = result.stats
+				} catch (_: CachePackageZip.CancelledException) {
+					cancelled = true
+				} catch (e: Exception) {
+					errorMessage = e.message ?: e.javaClass.simpleName
+				}
+				withContext(Dispatchers.Main) {
+					applyImportedCacheSettings(settingsToApply)
+					refreshAfterCachePackageImport()
+					// 设置可能刚把界面语言切回来，结果用切换后的语言显示
+					val strings = AppLanguage.strings(language)
+					val stats = importedStats
+					cachePkgBusy = false
+					cachePkgProgress = ""
+					cachePkgResult = when {
+						stats != null -> strings.cachePackageImportDone(
+							stats.imported, stats.skipped, stats.failed
+						)
+						cancelled -> strings.cachePackageCancelled
+						else -> strings.cachePackageFailed(errorMessage ?: "")
+					}
+				}
+			}
+		}
+	}
+	
+	val exportCachePackageLauncher = rememberLauncherForActivityResult(
+		ActivityResultContracts.CreateDocument("application/zip")
+	) { uri -> startCachePackageExport(uri) }
+	val importCachePackageLauncher = rememberLauncherForActivityResult(
+		ActivityResultContracts.OpenDocument()
+	) { uri -> startCachePackageImport(uri) }
+	val cachePackageDefaultName: () -> String = {
+		"jellyfin-cache-" +
+			SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"
 	}
 	
 	val performScan: (JellyfinClientManager.ScanMode) -> Unit = { mode ->
@@ -1045,6 +1242,16 @@ fun JellyfinSettings(
 		}
 		Spacer(modifier = Modifier.height(14.dp))
 
+		// 缓存包：导出 / 导入（登录前也能用来迁移缓存）
+		EntryCard(
+			title = t.cachePackageEntry,
+			enabled = true,
+			busy = cachePkgBusy,
+			progress = if (cachePkgBusy) cachePkgProgress.ifBlank { t.preparing } else "",
+			onClick = { showCachePackageDialog = true }
+		)
+		Spacer(modifier = Modifier.height(14.dp))
+
 		SectionLabel(text = t.maintenanceSection)
 
 		// 同步点赞：点开弹窗选推送 / 拉取
@@ -1131,6 +1338,85 @@ fun JellyfinSettings(
 			},
 			confirmButton = {
 				TextButton(onClick = { showSyncDialog = false }) { Text(t.close) }
+			}
+		)
+	}
+	
+	if (showCachePackageDialog) {
+		AppAlertDialog(
+			onDismissRequest = {
+				if (!cachePkgBusy) {
+					showCachePackageDialog = false
+					cachePkgResult = null
+				}
+			},
+			title = { Text(t.cachePackageEntry) },
+			text = {
+				Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+					when {
+						cachePkgBusy -> {
+							Row(verticalAlignment = Alignment.CenterVertically) {
+								CircularProgressIndicator(
+									modifier = Modifier.size(20.dp),
+									strokeWidth = 2.dp
+								)
+								Spacer(modifier = Modifier.width(10.dp))
+								Text(
+									text = cachePkgProgress.ifBlank { t.preparing },
+									style = MaterialTheme.typography.bodyMedium
+								)
+							}
+						}
+						cachePkgResult != null -> {
+							Text(
+								text = cachePkgResult ?: "",
+								style = MaterialTheme.typography.bodyMedium
+							)
+						}
+						else -> {
+							MenuOption(
+								title = t.cachePackageExport,
+								subtitle = t.cachePackageExportDesc,
+								enabled = !cachePkgBusy,
+								onClick = {
+									showCachePackageDialog = false
+									exportCachePackageLauncher.launch(cachePackageDefaultName())
+								}
+							)
+							HorizontalDivider()
+							MenuOption(
+								title = t.cachePackageImport,
+								subtitle = t.cachePackageImportDesc,
+								enabled = !cachePkgBusy,
+								onClick = {
+									showCachePackageDialog = false
+									importCachePackageLauncher.launch(
+										arrayOf(
+											"application/zip",
+											"application/x-zip-compressed",
+											"application/octet-stream"
+										)
+									)
+								}
+							)
+						}
+					}
+				}
+			},
+			confirmButton = {
+				if (cachePkgBusy) {
+					TextButton(
+						onClick = { cachePkgCancelFlag = true },
+						enabled = !cachePkgCancelFlag
+					) { Text(t.cancel) }
+				} else {
+					TextButton(
+						onClick = {
+							showCachePackageDialog = false
+							cachePkgResult = null
+						}
+					) { Text(t.close) }
+				}
 			}
 		)
 	}

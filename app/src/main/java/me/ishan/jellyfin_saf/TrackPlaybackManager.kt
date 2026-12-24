@@ -716,6 +716,110 @@ class TrackPlaybackManager(
 		return metadata to state
 	}
 	
+	data class ExportTrack(
+		val track: TrackEntity,
+		val quality: AudioQuality,
+		val file: File,
+		val lyrics: TrackLyricsEntity?,
+		val durationMs: Long
+	)
+	
+	/** 所有可导出的完整缓存曲目（state == COMPLETE 且实际缓存文件非空）。 */
+	fun getExportTracks(): List<ExportTrack> {
+		val dao = db.trackDao()
+		val metadata = dao.getAllTracks().associateBy { it.id }
+		val lyrics = dao.getAllLyrics().associateBy { it.id }
+		return dao.getAllTrackStates().mapNotNull { state ->
+			if (state.state != ContentState.COMPLETE) return@mapNotNull null
+			val cached = findCacheFile(state.id) ?: return@mapNotNull null
+			val meta = metadata[state.id] ?: TrackEntity(id = state.id, lastFetched = 0L)
+			ExportTrack(
+				track = meta,
+				quality = cached.quality,
+				file = cached.file,
+				lyrics = lyrics[state.id],
+				durationMs = state.durationMs
+			)
+		}.sortedWith(
+			compareBy<ExportTrack> { it.track.album.orEmpty().lowercase() }
+				.thenBy { it.track.discNumber ?: Int.MAX_VALUE }
+				.thenBy { it.track.trackNumber ?: Int.MAX_VALUE }
+				.thenBy { it.track.title.orEmpty().lowercase() }
+		)
+	}
+	
+	fun isTrackActive(trackId: UUID): Boolean = isTrackInUseLocked(trackId)
+	
+	/**
+	 * 从缓存包恢复一首曲目（由缓存包导入器在临时文件写完后调用）：
+	 *  - 已有同档/更高档完整缓存或正在使用 -> 返回 false（跳过）
+	 *  - 否则替换缓存文件、合并元数据（保留本机收藏状态）、写入 COMPLETE 状态与歌词
+	 */
+	fun restoreImportedTrack(pkg: CachePackageTrack, quality: AudioQuality, tempFile: File): Boolean {
+		val trackId = UUID.fromString(pkg.id)
+		val lock = cacheLock(trackId)
+		synchronized(lock) {
+			if (isTrackInUseLocked(trackId)) return false
+			val existing = findCacheFile(trackId)
+			val existingState = db.trackDao().getTrackStateById(trackId)
+			if (existing != null && existingState?.state == ContentState.COMPLETE &&
+				existing.quality.rank >= quality.rank
+			) {
+				return false
+			}
+			if (!tempFile.isFile || tempFile.length() <= 0L) return false
+			
+			val target = cacheFile(trackId, quality)
+			AudioQuality.entries.filter { it != quality }.forEach { cacheFile(trackId, it).delete() }
+			if (target.exists() && !target.delete()) return false
+			if (!tempFile.renameTo(target)) {
+				try {
+					tempFile.inputStream().use { input ->
+						target.outputStream().use { output -> input.copyTo(output) }
+					}
+					tempFile.delete()
+				} catch (e: Exception) {
+					target.delete()
+					throw e
+				}
+			}
+			try {
+				val dao = db.trackDao()
+				val incoming = pkg.toTrackEntity()
+				val existingMeta = dao.getTrackById(trackId)
+				val merged = if (existingMeta != null) {
+					existingMeta.copy(isFavourite = existingMeta.isFavourite || incoming.isFavourite)
+				} else {
+					incoming
+				}
+				dao.insertTrack(merged)
+				val size = target.length()
+				val totalChunks =
+					((size + TrackStateEntity.CHUNK_SIZE - 1) / TrackStateEntity.CHUNK_SIZE).toInt()
+				dao.insertTrackState(
+					TrackStateEntity(
+						id = trackId,
+						state = ContentState.COMPLETE,
+						chunks = BitSet().apply { set(0, totalChunks) },
+						sizeBytes = size,
+						durationMs = if (pkg.durationMs > 0L) pkg.durationMs else (merged.duration ?: 0L)
+					)
+				)
+				pkg.lyrics?.let { pkgLyrics ->
+					val existingLyrics = dao.getTrackLyricsById(trackId)
+					if (existingLyrics == null || existingLyrics.lastFetched < pkgLyrics.lastFetched) {
+						dao.insertTrackLyrics(pkgLyrics.toEntity(trackId))
+					}
+				}
+				target.setLastModified(System.currentTimeMillis())
+			} catch (e: Exception) {
+				target.delete()
+				throw e
+			}
+			return true
+		}
+	}
+	
 	/**
 	 * 修复历史脏数据：旧版本用 INSERT OR REPLACE 写元数据时会级联删掉
 	 * track_state，留下没有索引的 .cache 文件。这里按实际磁盘占用把它们认领回来：

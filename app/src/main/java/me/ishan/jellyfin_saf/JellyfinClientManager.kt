@@ -184,6 +184,32 @@ class JellyfinClientManager(private val context: Context? = null) {
 		clearLastLibraryStats()
 	}
 	
+	/**
+	 * 缓存包恢复：只恢复服务器地址和用户名，不碰密码/token；
+	 * 用户需要重新输入密码登录一次（卸载重装后 Keystore 密钥已变，无法迁移登录态）。
+	 */
+	fun restoreServerProfile(url: String, username: String) {
+		val cleaned = url.trim().replace(Regex("\\s+"), "").trimEnd('/')
+		serverUrl = when {
+			cleaned.isEmpty() -> ""
+			cleaned.startsWith("http://") || cleaned.startsWith("https://") -> cleaned
+			else -> "http://$cleaned"
+		}
+		this.username = username.trim()
+		password = ""
+		accessToken = null
+		currentUserId = null
+		albumsCache = null
+		clearLastLibraryStats()
+		prefs?.edit {
+			putString(KEY_SERVER_URL, serverUrl)
+			putString(KEY_USERNAME, this@JellyfinClientManager.username)
+			remove(KEY_PASSWORD)
+			remove(KEY_ACCESS_TOKEN)
+			remove(KEY_USER_ID)
+		}
+	}
+	
 	private fun persistCredentials() {
 		prefs?.edit {
 			putString(KEY_SERVER_URL, serverUrl)

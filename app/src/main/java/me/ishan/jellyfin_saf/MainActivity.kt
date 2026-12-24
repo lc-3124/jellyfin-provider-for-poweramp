@@ -287,19 +287,10 @@ fun JellyfinSettings(
 					statsRefreshNonce++
 				}
 				
-				// 扫描完成后重建目录树；收藏同步（拉取/推送）改为手动入口
-				val indexed = withContext(Dispatchers.IO) {
-					FolderLibrary.rebuild(context)
-				}
 				val breakdown = withContext(Dispatchers.IO) {
 					playbackManager.getCacheSizeBreakdown()
 				}
 				withContext(Dispatchers.Main) {
-					if (indexed > 0) {
-						Toast.makeText(
-							context, t.foldersIndexed(indexed), Toast.LENGTH_SHORT
-						).show()
-					}
 					cacheBreakdown = breakdown
 				}
 			} catch (e: Exception) {
@@ -389,10 +380,6 @@ fun JellyfinSettings(
 	
 	LaunchedEffect(Unit) {
 		scope.launch(Dispatchers.IO) {
-			// 目录树还没建过就补一次（不需要完整扫描）
-			if (manager.isAuthenticated() && FolderLibrary.get(context) == null) {
-				runCatching { FolderLibrary.rebuild(context) }
-			}
 			val breakdown = playbackManager.getCacheSizeBreakdown()
 			val favourites = AppDatabase.getDatabase(context).trackDao().getFavouriteCount()
 			withContext(Dispatchers.Main) {

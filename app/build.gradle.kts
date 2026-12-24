@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
 	alias(libs.plugins.android.application)
 	alias(libs.plugins.kotlin.compose)
 	alias(libs.plugins.kotlin.serialization)
 	id("com.google.devtools.ksp")
+}
+
+val lcReleaseSigningFile = file(
+	System.getenv("RELEASE_SIGNING_PROPERTIES")
+		?: "${System.getProperty("user.home")}/.config/jellyfin-provider/release-signing.properties"
+)
+val lcReleaseSigningProps = Properties().apply {
+	if (lcReleaseSigningFile.exists()) {
+		lcReleaseSigningFile.inputStream().use { load(it) }
+	}
 }
 
 android {
@@ -20,14 +32,24 @@ android {
 		applicationId = "me.ishan.jellyfin_saf"
 		minSdk = 26
 		targetSdk = 36
-		versionName = "1.0.5"
-		versionCode = 67
+		versionName = "1.1.0"
+		versionCode = 68
 		
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 		
 		// 只保留 64 位 ARM 与 x86_64（模拟器 / Chromebook），去掉 32 位
 		ndk {
 			abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+		}
+	}
+	
+	signingConfigs {
+		create("release") {
+			val storePath = lcReleaseSigningProps.getProperty("storeFile").orEmpty()
+			storeFile = if (storePath.isNotBlank()) file(storePath) else file("missing-release-signing.properties")
+			storePassword = lcReleaseSigningProps.getProperty("storePassword").orEmpty()
+			keyAlias = lcReleaseSigningProps.getProperty("keyAlias").orEmpty()
+			keyPassword = lcReleaseSigningProps.getProperty("keyPassword").orEmpty()
 		}
 	}
 	
@@ -38,7 +60,7 @@ android {
 			proguardFiles(
 				getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
 			)
-			signingConfig = signingConfigs.getByName("debug")
+			signingConfig = signingConfigs.getByName("release")
 			resValue("string", "app_version", "${defaultConfig.versionName}")
 		}
 		debug {

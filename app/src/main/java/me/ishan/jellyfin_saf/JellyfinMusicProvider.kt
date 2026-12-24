@@ -145,17 +145,7 @@ class JellyfinMusicProvider : DocumentsProvider() {
 			putIf(cols, Root.COLUMN_DOCUMENT_ID, ROOT_ID)
 		}
 		
-		// 2) 物理目录：按服务器上的文件路径还原，绕过标签聚合
-		result.newRow().apply {
-			putIf(cols, Root.COLUMN_ROOT_ID, DocumentId.FOLDERS_ROOT_ID)
-			putIf(cols, Root.COLUMN_MIME_TYPES, "audio/*")
-			putIf(cols, Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD)
-			putIf(cols, Root.COLUMN_TITLE, "Jellyfin Folders")
-			putIf(cols, Root.COLUMN_SUMMARY, "Original folder structure from file paths")
-			putIf(cols, Root.COLUMN_DOCUMENT_ID, DocumentId.FOLDERS_ROOT_ID)
-		}
-		
-		// 3) 离线缓存：只列已完整下载的曲目，完全走本地数据库
+		// 2) 离线缓存：只列已完整下载的曲目，完全走本地数据库
 		val usableBytes = context?.filesDir?.usableSpace ?: 0L
 		result.newRow().apply {
 			putIf(cols, Root.COLUMN_ROOT_ID, CACHE_ROOT_ID)
@@ -184,36 +174,6 @@ class JellyfinMusicProvider : DocumentsProvider() {
 			is DocumentId.Type.Root -> addDirectory(
 				result, cols, ROOT_ID, "Jellyfin Music", Document.FLAG_DIR_PREFERS_GRID
 			)
-			
-			is DocumentId.Type.FoldersRoot -> addDirectory(
-				result, cols, DocumentId.FOLDERS_ROOT_ID, "Jellyfin Folders",
-				Document.FLAG_DIR_PREFERS_GRID
-			)
-			
-			is DocumentId.Type.Folder -> {
-				val name = documentId.path.substringAfterLast('/')
-					.ifBlank { "Jellyfin Folders" }
-				addDirectory(
-					result, cols, docId, name, Document.FLAG_DIR_PREFERS_GRID
-				)
-			}
-			
-			is DocumentId.Type.Artist -> {
-				val name = FolderLibrary.get(context ?: return result)
-					?.artist(documentId.key)?.name ?: documentId.key
-				addDirectory(
-					result, cols, docId, name, Document.FLAG_DIR_PREFERS_GRID
-				)
-			}
-			
-			is DocumentId.Type.FolderAlbum -> {
-				val name = FolderLibrary.get(context ?: return result)
-					?.album(documentId.artistKey, documentId.albumKey)?.name
-					?: documentId.albumKey
-				addDirectory(
-					result, cols, docId, name, Document.FLAG_DIR_PREFERS_GRID
-				)
-			}
 			
 			is DocumentId.Type.CacheRoot -> addDirectory(
 				result, cols, CACHE_ROOT_ID, "Jellyfin Cache",
@@ -306,7 +266,7 @@ class JellyfinMusicProvider : DocumentsProvider() {
 		try {
 			when (parentId) {
 				is DocumentId.Type.Root -> {
-					// 与 Folders 根共用 Room 快照，不再在浏览时请求服务器
+					// 在线音乐库直接读 Room 快照，不在浏览时请求服务器
 					LocalLibrary.albums(context ?: return result).forEach { album ->
 						result.newRow().apply {
 							putIf(cols, Document.COLUMN_DOCUMENT_ID, DocumentId.forAlbum(album.id))
@@ -320,16 +280,6 @@ class JellyfinMusicProvider : DocumentsProvider() {
 						}
 					}
 				}
-				
-				is DocumentId.Type.FoldersRoot -> addArtists(result, cols)
-				
-				is DocumentId.Type.Artist -> addAlbums(result, cols, parentId.key)
-				
-				is DocumentId.Type.FolderAlbum -> addAlbumTracks(
-					result, cols, parentId.artistKey, parentId.albumKey
-				)
-				
-				is DocumentId.Type.Folder -> addFolderChildren(result, cols, parentId.path)
 				
 				is DocumentId.Type.Album -> {
 					val album = LocalLibrary.album(context ?: return result, parentId.albumId)
@@ -555,16 +505,6 @@ class JellyfinMusicProvider : DocumentsProvider() {
 		val albumId = when (val docId = DocumentId.parse(documentId)) {
 			is DocumentId.Type.Album -> docId.albumId
 			is DocumentId.Type.CacheAlbum -> docId.albumId
-			is DocumentId.Type.FolderAlbum -> {
-				val tree = FolderLibrary.get(context ?: throw FileNotFoundException("no context"))
-				val album = tree?.album(docId.artistKey, docId.albumKey)
-				val firstTrack = album?.tracks?.firstOrNull()?.trackId
-				val fromMeta = firstTrack?.let { playbackManager.getTrackInfo(it)?.albumId }
-				val fromKey = runCatching { org.jellyfin.sdk.model.UUID.fromString(docId.albumKey) }
-					.getOrNull()
-				fromMeta ?: fromKey
-					?: throw FileNotFoundException("No album for ${docId.albumKey}")
-			}
 			is DocumentId.Type.Track -> docId.albumId
 			is DocumentId.Type.CacheTrack -> docId.albumId
 			else -> throw IOException(
@@ -599,17 +539,6 @@ class JellyfinMusicProvider : DocumentsProvider() {
 		
 		return when (parentId) {
 			is DocumentId.Type.Root -> true
-			// 目录根下面既有子目录，也可能直接有曲目（库根目录的文件）
-			// Android 会用树根校验树里每一个文档，所以根节点必须接受所有后代
-			is DocumentId.Type.FoldersRoot ->
-				docId is DocumentId.Type.Artist ||
-					docId is DocumentId.Type.FolderAlbum ||
-					docId is DocumentId.Type.Track
-			is DocumentId.Type.Artist ->
-				docId is DocumentId.Type.FolderAlbum || docId is DocumentId.Type.Track
-			is DocumentId.Type.FolderAlbum -> docId is DocumentId.Type.Track
-			is DocumentId.Type.Folder ->
-				docId is DocumentId.Type.Folder || docId is DocumentId.Type.Track
 			is DocumentId.Type.Album -> docId is DocumentId.Type.Track
 			is DocumentId.Type.CacheRoot -> docId is DocumentId.Type.CacheAlbum ||
 				docId is DocumentId.Type.CacheTrack
@@ -630,68 +559,6 @@ class JellyfinMusicProvider : DocumentsProvider() {
 	}
 	
 	// -------------------------------------------------------------- helpers --
-	
-	private fun addArtists(cursor: MatrixCursor, cols: Set<String>) {
-		val tree = FolderLibrary.get(context ?: return) ?: return
-		tree.artists.forEach { artist ->
-			cursor.newRow().apply {
-				putIf(cols, Document.COLUMN_DOCUMENT_ID, DocumentId.forArtist(artist.key))
-				putIf(cols, Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR)
-				putIf(cols, Document.COLUMN_DISPLAY_NAME, artist.name)
-				putIf(cols, Document.COLUMN_SUMMARY, "${artist.albums.size} albums")
-				putIf(cols, Document.COLUMN_FLAGS, 0)
-			}
-		}
-	}
-	
-	private fun addAlbums(cursor: MatrixCursor, cols: Set<String>, artistKey: String) {
-		val tree = FolderLibrary.get(context ?: return) ?: return
-		val artist = tree.artist(artistKey) ?: return
-		artist.albums.forEach { album ->
-			cursor.newRow().apply {
-				putIf(
-					cols, Document.COLUMN_DOCUMENT_ID,
-					DocumentId.forFolderAlbum(artist.key, album.key)
-				)
-				putIf(cols, Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR)
-				putIf(cols, Document.COLUMN_DISPLAY_NAME, album.name)
-				putIf(cols, Document.COLUMN_SUMMARY, "${album.tracks.size} songs")
-				putIf(cols, Document.COLUMN_FLAGS, Document.FLAG_SUPPORTS_THUMBNAIL)
-			}
-		}
-	}
-	
-	private fun addAlbumTracks(
-		cursor: MatrixCursor,
-		cols: Set<String>,
-		artistKey: String,
-		albumKey: String
-	) {
-		val tree = FolderLibrary.get(context ?: return) ?: return
-		val album = tree.album(artistKey, albumKey) ?: return
-		album.tracks.forEach { ref ->
-			val metadata = playbackManager.getTrackInfo(ref.trackId)
-				?: runBlocking { jellyfinClient.getTrackMetadata(ref.trackId) }
-				?: return@forEach
-			val albumId = metadata.albumId ?: DocumentId.UNKNOWN_ALBUM_ID
-			val docId = DocumentId.forTrack(
-				albumId, metadata.id, metadata.size ?: 0L, metadata.duration ?: 0L
-			)
-			addTrackRow(
-				cursor, cols, docId, metadata,
-				size = metadata.size,
-				lastModified = metadata.lastFetched,
-				lyrics = null,
-				displayName = ref.title,
-				mime = playbackMime(metadata)
-			)
-		}
-	}
-	
-	/** 旧版目录树的兼容入口，新树不再产生 dir; 文档。 */
-	private fun addFolderChildren(cursor: MatrixCursor, cols: Set<String>, path: String) {
-		// no-op：旧树已被 artist/album 结构取代
-	}
 	
 	private fun addDirectory(
 		cursor: MatrixCursor,

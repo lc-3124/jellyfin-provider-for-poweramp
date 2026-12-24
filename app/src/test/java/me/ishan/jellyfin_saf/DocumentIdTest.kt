@@ -16,6 +16,7 @@ class DocumentIdTest {
 	fun rootsRoundTrip() {
 		assertTrue(DocumentId.parse(DocumentId.ROOT_ID) is DocumentId.Type.Root)
 		assertTrue(DocumentId.parse(DocumentId.CACHE_ROOT_ID) is DocumentId.Type.CacheRoot)
+		assertNull(DocumentId.parse("jellyfin_folders_root"))
 	}
 	
 	@Test

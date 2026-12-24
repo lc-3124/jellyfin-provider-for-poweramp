@@ -10,8 +10,7 @@ import org.jellyfin.sdk.model.UUID
 /**
  * 两个 SAF 根的同一份数据源：Room 快照。
  *
- * 扫描负责写库；Jellyfin Music 按 albumId 分组，Jellyfin Folders 用
- * FolderLibrary 按物理路径分组，二者只是投影不同，曲目集合永远一致。
+ * 扫描负责写库；Jellyfin Music 按 albumId 分组投影曲目集合。
  * 浏览时不再访问服务器，扫描/写入后调用 [invalidate]。
  */
 object LocalLibrary {
